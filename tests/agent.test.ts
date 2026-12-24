@@ -172,6 +172,25 @@ describe("model failover", () => {
     expect(limited.doStreamCalls).toHaveLength(1);
   });
 
+  it("moves on when a model accepts the request but never answers", async () => {
+    const silent = new MockLanguageModelV4({
+      doStream: ({ abortSignal }) => new Promise((_, reject) => abortSignal!.addEventListener("abort", () => reject(abortSignal!.reason))),
+    });
+    const model = withFallback([silent, scripted("Hello", "Again").model], 20);
+    const say = conversation(await makeUser(db));
+    expect((await say("hi", model)).text).toBe("Hello");
+    expect((await say("hi", model)).text).toBe("Again");
+    expect(silent.doStreamCalls).toHaveLength(1); // left alone for a minute
+  });
+
+  it("does not try other models once the user has left", async () => {
+    const backup = scripted("Hello");
+    const left = AbortSignal.abort();
+    const first = new MockLanguageModelV4({ doStream: async () => { throw left.reason; } });
+    await expect(withFallback([first, backup.model]).doStream({ prompt: [], abortSignal: left })).rejects.toThrow();
+    expect(backup.calls).toHaveLength(0);
+  });
+
   it("does not hide real mistakes such as a bad key", async () => {
     const backup = scripted("Hello");
     await expect(withFallback([failing(400), backup.model]).doStream({ prompt: [] })).rejects.toThrow();

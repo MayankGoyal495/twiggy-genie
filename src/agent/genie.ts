@@ -69,7 +69,7 @@ export function runTurn({ db, user, model, messages, action, abortSignal, onUsag
           abortSignal,
           providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
           onStepEnd: ({ usage, response }) => onUsage?.({ modelId: response.modelId, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0 }),
-          onError: ({ error }) => { console.error("Model call failed", error); onModelError?.(error); },
+          onError: ({ error }) => { console.error("Model call failed:", error instanceof Error ? error.message : error); onModelError?.(error); },
         });
         // Read here instead of merging, so the tools stay connected until the model is done.
         let failure: string | undefined;
