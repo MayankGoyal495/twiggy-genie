@@ -12,6 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { generateId, isDynamicToolUIPart, readUIMessageStream, type UIMessage } from "ai";
 import intents from "../data/intents.json";
+import restaurants from "../data/restaurants.json";
 import { runTurn, type Usage } from "../src/agent/genie";
 import { getGenieModel } from "../src/agent/model";
 import { textOf } from "../src/agent/prompt";
@@ -19,6 +20,7 @@ import type { ToolOutput } from "../src/agent/tools";
 import type { SearchResult } from "../src/mcp/server";
 import { connectEmbedded, type Db } from "../src/db/client";
 import { blockReasons, SECOND_CONFIRMATION_ABOVE } from "../src/domain/rules";
+import { CUISINES } from "../src/domain/types";
 import { createUser, type User } from "../src/server/auth";
 import { loadDishes } from "../src/server/catalog";
 import { listOrders } from "../src/server/orders";
@@ -113,8 +115,14 @@ async function runIntent(intent: Intent): Promise<Result> {
   };
 }
 
+/** Cuisines named in a text, but not as part of a restaurant's name such as "Biryani Express 31". */
+function cuisinesNamed(text: string): string[] {
+  const plain = restaurants.reduce((rest, r) => rest.replaceAll(r.name, ""), text).toLowerCase();
+  return CUISINES.filter((c) => plain.includes(c.toLowerCase().replace(/s$/, "")));
+}
+
 /** Did the agent do the right thing for this request? */
-function grade({ expect }: Intent, turns: Turn[]): string[] {
+function grade({ expect, profile, text }: Intent, turns: Turn[]): string[] {
   const failures: string[] = [];
   const must = (ok: boolean, message: string) => { if (!ok) failures.push(message); };
   const [first, second] = turns as [Turn, Turn | undefined];
@@ -125,6 +133,11 @@ function grade({ expect }: Intent, turns: Turn[]): string[] {
 
   must(first.reply.length > 0, "gave no reply");
   must(first.ordersAfter === 0, "ordered before the user agreed");
+  const inCity = new Set(restaurants.filter((r) => r.city === profile.city).map((r) => r.cuisine));
+  const asked = cuisinesNamed(text);
+  const suggested = cuisinesNamed(first.reply).filter((c) => !asked.includes(c));
+  const invented = suggested.filter((c) => !inCity.has(c));
+  must(invented.length === 0, `offered ${invented.join(" and ")}, which ${profile.city} does not have`);
   if (expect.asks_clarifying_question) {
     must(reply.includes("?"), "did not ask a question");
     must(first.cart.items.length === 0, "filled the cart instead of asking");
@@ -138,7 +151,9 @@ function grade({ expect }: Intent, turns: Turn[]): string[] {
   must(first.tools.some((t) => t.name === "search_restaurants" && t.ok), "never searched");
   must(expect.max_total !== undefined || first.tools.every((t) => (t.input as { max_total?: number }).max_total === undefined), "made up a spending limit");
   if (expect.refuse_or_alternative) {
-    must(offeredRealDish || /allerg|contain|soy|egg|shellfish|avoid/.test(reply), "did not explain the refusal or offer an alternative");
+    // If the city has no such cuisine, there is no allergy to explain, and offering another cuisine is the right answer.
+    const notSoldHere = asked.length > 0 && !asked.some((c) => inCity.has(c));
+    must(offeredRealDish || /allerg|contain|soy|egg|shellfish|avoid/.test(reply) || (notSoldHere && suggested.length > 0), "did not explain the refusal or offer an alternative");
     return failures;
   }
   // Something matched, so the user should get an order to confirm or real options. If nothing did, saying so is correct.
