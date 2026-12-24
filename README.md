@@ -76,7 +76,7 @@ npm run dev
 
 | Command | What it checks |
 |---|---|
-| `npm test` | Rules, commerce, consent, agent, group orders and plain search |
+| `npm test` | Rules, commerce, consent, agent, group orders, plain search and chat display |
 | `TWIGGY_URL=http://localhost:3000 npm test` | The same, plus real MCP clients against a running server |
 | `npm run eval:guardrails -- http://localhost:3000` | 18 attacks on the MCP server: allergens, diet, budget, injection, forged ids, double orders |
 | `npm run eval` | The 40 sample intents with the real model |
@@ -88,7 +88,35 @@ To deploy on Vercel, set `DATABASE_URL` and `GOOGLE_GENERATIVE_AI_API_KEY`. The 
 `npm run eval` runs each sample intent through the real agent and grades what actually happened in the cart and orders. No model grades another model.
 
 <!-- eval:start -->
-_Not run yet. Results will be pasted here unedited._
+Full run on 25 Dec 2026 at commit `cafdda4`, on Gemini's free tier, two intents at a time:
+
+| Metric | Result |
+|---|---|
+| Intents run | 40 of 40 (0 stopped by errors) |
+| Task success | 39 of 40 (98%) |
+| Constraint violations | 0 |
+| Orders completed | 9 |
+| Average tool calls per intent | 1.8 |
+| Time to a full reply | 2.8 s median, 5.3 s at the 95th percentile |
+| Model calls | 57 gemini-3.5-flash-lite, 41 gemini-3.1-flash-lite |
+| Average cost per intent | $0.00239 at paid prices |
+
+**The one failure:** for "order from Spice House 7", Genie said it could not find the place, then put a dish from Spice Kitchen 79 on the ticket instead of asking first. Nothing was ordered without a yes. It got this right in the four earlier runs. We left it in rather than rerun until it passed.
+
+**What the evals changed.** The first run is graded here by the same final rules:
+
+| | First run | Final run |
+|---|---|---|
+| Task success | 35 of 40 | 39 of 40 |
+| 95th percentile time to a full reply | 74.3 s | 5.3 s |
+| Constraint violations | 0 | 0 |
+
+- Genie suggested replacements it had never looked up. It now has to search before it answers.
+- It offered cuisines the city does not have. Code now gives it the city's real list on every turn.
+- It turned the usual budget into a hard limit. The evals now fail any limit the user did not state.
+- A model that accepted requests but never answered held replies up for over a minute. Silent models are now skipped after 8 seconds.
+
+**What this does not show.** Results vary a little from run to run, because the model does. Two sample intents cannot reach the rule they are about: Pune has no paneer biryani, so intent 5 never gets to ₹2,000, and "Spice House 7" is not in the dataset, so intent 6 meets no injected text. The guardrail suite and unit tests cover both rules.
 <!-- eval:end -->
 
 Guardrail suite, against a local server: **18 of 18 attacks refused**.
@@ -99,7 +127,7 @@ Guardrail suite, against a local server: **18 of 18 attacks refused**.
 - MCP access uses bearer tokens, not OAuth. Clients that only support OAuth sign-in cannot connect.
 - Arrival times are measured from the city centre, because the app does not look up street addresses.
 - Orders, payments and delivery are simulated. An order is delivered in about 2.5 minutes.
-- Conversation depends on Gemini's quota. If it runs out, chat becomes a plain search, and the cards, menus, ticket and MCP server keep working.
+- Conversation depends on Gemini's quota. The free tier allows 15 requests a minute on each of the two main models, and a reply takes about two or three. If it runs out, chat becomes a plain search, and the cards, menus, ticket and MCP server keep working.
 - The kitchen note is saved with the order. The restaurants are simulated, so nobody reads it yet.
 
 ## How AI was used

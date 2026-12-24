@@ -87,5 +87,8 @@ That is judgement, so it lives in the prompt and is measured by the evals. Conse
 | A Gemini model accepted requests but never answered, so some replies took over 70 seconds | The fallback only reacted to errors. It now also moves on when a model has not started within 8 seconds |
 | Genie refused a dish correctly, then suggested one it had never looked up | It must search before it replies, even when an allergy already rules the dish out |
 | Genie said Pune had no Chinese food. It does, but every dish contains soy | An empty search now returns the reason in words, written by code |
+| Genie offered North Indian food in Hyderabad, which has none | The city's real cuisines, read from the database, are in every prompt |
+| After a typed "yes", the ticket said "No order yet" | The order was placed before the page saw it streaming. The finished message now updates the ticket too |
+| Evals priced every backup reply as the main model | Google does not say which model answered, so the fallback now labels each reply |
 | Genie turned the usual budget into a hard limit | The prompt says it is not one, and the evals now fail any made-up limit |
 | The production build opened the database to prerender the home page | The page is now marked as dynamic |
