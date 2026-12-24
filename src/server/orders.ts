@@ -3,6 +3,7 @@ import type { Db } from "@/db/client";
 import { confirmations, orderEvents, orders, restaurants } from "@/db/schema";
 import { CommerceError } from "@/domain/errors";
 import { CANCELLABLE, stepsReached } from "@/domain/lifecycle";
+import { rupees } from "@/domain/money";
 import { SECOND_CONFIRMATION_ABOVE } from "@/domain/rules";
 import { newId, type User } from "./auth";
 import { assertOrderable, cartView, clearCart, fingerprint, loadCart, lockCart } from "./cart";
@@ -28,7 +29,7 @@ export async function previewOrder(db: Db, user: User) {
       expires_at: expiresAt.toISOString(),
       ...cartView(loaded, user),
       delivery_address: user.addressLine,
-      next_step: `Show this order to the user and wait for a clear yes before calling place_order.${large ? ` It is above Rs ${SECOND_CONFIRMATION_ABOVE}, so they will be asked twice.` : ""}`,
+      next_step: `Show this order to the user and wait for a clear yes before calling place_order.${large ? ` It is above ${rupees(SECOND_CONFIRMATION_ABOVE)}, so they will be asked twice.` : ""}`,
     };
   });
 }
@@ -63,8 +64,8 @@ export async function placeOrder(db: Db, user: User, confirmationId: string) {
       const expiresAt = confirmationExpiry();
       await tx.insert(confirmations).values({ id, userId: user.id, fingerprint: confirmation.fingerprint, total: confirmation.total, stage: "final", expiresAt });
       return {
-        status: "NEEDS_SECOND_CONFIRMATION" as const, order: null, confirmation_id: id,
-        message: `Nothing has been ordered yet. This is Rs ${loaded.total}, above Rs ${SECOND_CONFIRMATION_ABOVE}. Ask the user once more, and only after a new yes call place_order with this new confirmation id.`,
+        status: "NEEDS_SECOND_CONFIRMATION" as const, order: null, total: loaded.total, confirmation_id: id,
+        message: `Nothing has been ordered yet. This is ${rupees(loaded.total)}, above ${rupees(SECOND_CONFIRMATION_ABOVE)}. Ask the user once more, and only after a new yes call place_order with this new confirmation id.`,
       };
     }
 
@@ -75,7 +76,7 @@ export async function placeOrder(db: Db, user: User, confirmationId: string) {
     }).returning();
     await tx.insert(orderEvents).values({ orderId: order!.id, status: "PLACED", at: order!.placedAt });
     await clearCart(tx, user.id);
-    return { status: "PLACED" as const, order: await orderView(tx, order!), confirmation_id: null, message: `Order ${order!.id} is placed.` };
+    return { status: "PLACED" as const, order: await orderView(tx, order!), total: loaded.total, confirmation_id: null, message: `Order ${order!.id} is placed.` };
   });
 }
 

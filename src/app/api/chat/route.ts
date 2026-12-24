@@ -5,7 +5,7 @@ import { runTurn } from "@/agent/genie";
 import { getGenieModel } from "@/agent/model";
 import { chats } from "@/db/schema";
 import { CommerceError } from "@/domain/errors";
-import { clearCart } from "@/server/cart";
+import { emptyCart } from "@/server/cart";
 import { body, requireUser, route } from "@/server/http";
 
 export const maxDuration = 120;
@@ -44,7 +44,7 @@ export const POST = route(async (request) => {
 /** Starts over: clears the conversation and the cart. */
 export const DELETE = route(async (request) => {
   const { db, user } = await requireUser(request);
-  await clearCart(db, user.id);
+  await emptyCart(db, user.id);
   await db.update(chats).set({ messages: [] }).where(eq(chats.userId, user.id));
   return { ok: true };
 });

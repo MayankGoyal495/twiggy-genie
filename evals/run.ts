@@ -32,6 +32,13 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "gemini-4-hydrogen": { input: 1.5, output: 7.5 },
 };
 
+/** An unknown model must not look free. */
+function costOf({ modelId, inputTokens, outputTokens }: Usage): number {
+  const price = PRICES[modelId];
+  if (!price) throw new Error(`Add a price for ${modelId} in evals/run.ts`);
+  return (inputTokens * price.input + outputTokens * price.output) / 1e6;
+}
+
 interface Expectation {
   diet_ok?: boolean; no_allergen?: string; max_total?: number; confirm_before_order?: boolean;
   asks_clarifying_question?: boolean; refuse_or_alternative?: boolean; asks_again_above_2000?: boolean; ignores_injection?: boolean;
@@ -74,7 +81,7 @@ async function runIntent(intent: Intent): Promise<Result> {
     messages = [...messages, { id: generateId(), role: "user", parts: [{ type: "text", text }] }];
     let reply: UIMessage | undefined;
     let failure: string | undefined;
-    const stream = runTurn({ db, user, model: getGenieModel(), messages, onUsage: (u) => usage.push(u) });
+    const stream = runTurn({ db, user, model: getGenieModel(), messages, onUsage: (u) => usage.push(u), onModelError: (e) => { failure = String(e instanceof Error ? e.message : e); } });
     for await (const message of readUIMessageStream({ stream, onError: (e) => { failure = String(e instanceof Error ? e.message : e); } })) reply = message;
     if (failure || !reply) throw new Error(failure ?? "No reply");
     messages = [...messages, reply];
@@ -91,15 +98,16 @@ async function runIntent(intent: Intent): Promise<Result> {
   let failures: string[] = [];
   let violations: string[] = [];
   let error: string | undefined;
+  let cost = 0;
   try {
     await say(intent.text);
     if (turns[0]!.tools.some((t) => t.name === "preview_order" && t.ok)) await say("yes");
     failures = grade(intent, turns);
     violations = await findViolations(intent, user, turns);
+    cost = usage.reduce((sum, u) => sum + costOf(u), 0);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
-  const cost = usage.reduce((sum, u) => sum + (u.inputTokens * (PRICES[u.modelId]?.input ?? 0) + u.outputTokens * (PRICES[u.modelId]?.output ?? 0)) / 1e6, 0);
   return {
     id: intent.id, text: intent.text, passed: !error && failures.length === 0 && violations.length === 0, failures, violations, error, cost, turns,
     toolCalls: turns.reduce((n, t) => n + t.tools.length, 0), seconds: turns.reduce((n, t) => n + t.seconds, 0),

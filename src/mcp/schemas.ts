@@ -98,6 +98,7 @@ export const placeOutput = z.object({
   status: z.enum(["PLACED", "NEEDS_SECOND_CONFIRMATION"]),
   message: z.string(),
   order: orderOutput.nullable(),
+  total: z.number(),
   confirmation_id: z.string().nullable().describe("Only for large orders: the new id to use after the user agrees a second time"),
 });
 

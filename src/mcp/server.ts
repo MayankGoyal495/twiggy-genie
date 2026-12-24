@@ -64,7 +64,7 @@ export function registerTools(server: McpServer) {
 
   server.registerTool("place_order", {
     title: "Place order",
-    description: "Place the previewed order. Only call this after the user has seen the preview and said yes. Above Rs 2,000 it returns NEEDS_SECOND_CONFIRMATION with a new id, and the user must be asked again.",
+    description: "Place the previewed order. Only call this after the user has seen the preview and said yes. Above ₹2,000 it returns NEEDS_SECOND_CONFIRMATION with a new id, and the user must be asked again.",
     inputSchema: s.placeInput, outputSchema: s.placeOutput, annotations: { ...WRITE, destructiveHint: true },
   }, (input, ctx) => run(ctx, (db, user) => placeOrder(db, user, input.confirmation_id)));
 

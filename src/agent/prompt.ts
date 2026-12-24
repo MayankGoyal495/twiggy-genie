@@ -9,7 +9,7 @@ export function instructions(user: User, cart: CartView, justAsked: boolean): st
   return `You are Genie, the ordering assistant of Twiggy, a food delivery app in India. You find food, build the cart and prepare the order using your tools.
 
 # This user
-Diet: ${user.diet}. Allergies: ${user.allergens.join(", ") || "none"}. Usual budget: Rs ${user.defaultBudget} per order.
+Diet: ${user.diet}. Allergies: ${user.allergens.join(", ") || "none"}. Usual budget: ₹${user.defaultBudget} per order.
 Delivering to: ${user.addressLine}, ${user.city}.
 Cart right now: ${cart.items.length === 0 ? "empty" : JSON.stringify({ restaurant: cart.restaurant?.name, items: cart.items.map(({ dish_id, name, quantity, unit_price, spice_level, for: eater }) => ({ dish_id, name, quantity, unit_price, spice_level, for: eater })), total: cart.total })}
 

@@ -55,6 +55,23 @@ function conversation(user: User) {
 const noModel = new MockLanguageModelV4({ doStream: async () => { throw new Error("The model must not be called"); } });
 const orderCount = async (user: User) => (await listOrders(db, user)).length;
 
+describe("when the model fails halfway", () => {
+  it("keeps an explanation in the chat and does not ask for a yes", async () => {
+    const user = await makeUser(db);
+    await addToCart(db, user, { dish_id: "D0001" });
+    let step = 0;
+    const { model: first } = scripted([["preview_order", {}]]);
+    const failing = new MockLanguageModelV4({ doStream: async (options) => { if (step++ === 0) return first.doStream(options); throw new Error("down"); } });
+    const say = conversation(user);
+    const reply = await say("order it", failing);
+    expect(reply.text).toContain("nothing was ordered");
+    expect(reply.text).not.toContain(CONFIRM_QUESTION);
+    const { model } = scripted("Sorry about that. Shall I try again?");
+    await say("yes", model); // goes to the model, because no confirmation question was asked
+    expect(await orderCount(user)).toBe(0);
+  });
+});
+
 describe("reading a yes", () => {
   it.each(["yes", "Yes, place it", "ok go ahead", "haan kar do", "Yes please!", "confirm", "yes, place the order"])("accepts %j", (t) => expect(isClearYes(t)).toBe(true));
   it.each(["yes but make it two", "no", "don't place it", "yes?", "is it spicy", "not ok", "yes add a coke", "wait", "", "ok what about dessert", "yes to 221B Baker Street"])("rejects %j", (t) => expect(isClearYes(t)).toBe(false));
@@ -103,7 +120,7 @@ describe("ordering", () => {
     const say = conversation(user);
     await addToCart(db, user, { dish_id: "D0001", quantity: 10 });
     await say("Review my order", noModel, "preview");
-    expect((await say("yes", noModel)).text).toContain("₹3430");
+    expect((await say("yes", noModel)).text).toContain("₹3,430");
     expect(await orderCount(user)).toBe(0);
     await say("yes", noModel);
     expect(await orderCount(user)).toBe(1);

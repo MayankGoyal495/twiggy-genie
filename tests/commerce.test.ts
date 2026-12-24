@@ -20,6 +20,19 @@ const find = (city: string, test: (d: (typeof dishRows)[number]) => boolean) => 
 const inSameRestaurant = (d: { restaurant_id: string; id: string }) => dishRows.find((x) => x.restaurant_id === d.restaurant_id && x.id !== d.id)!;
 const place = async (user: Awaited<ReturnType<typeof makeUser>>) => placeOrder(db, user, (await previewOrder(db, user)).confirmation_id);
 
+describe("emptying the cart", () => {
+  it("drops the spending limit but keeps the allergy the user mentioned", async () => {
+    const user = await makeUser(db, { diet: "nonveg" });
+    const dish = find("Bengaluru", (d) => d.price < 300 && !d.allergens.includes("peanut"));
+    await addToCart(db, user, { dish_id: dish.id, max_total: 300, avoid_allergens: ["peanut"] });
+    const empty = await addToCart(db, user, { dish_id: dish.id, quantity: 0, mode: "set" });
+    expect(empty.items).toEqual([]);
+    expect(empty.max_total).toBeNull();
+    const peanut = find("Bengaluru", (d) => d.allergens.includes("peanut"));
+    expect(await codeOf(addToCart(db, user, { dish_id: peanut.id }))).toBe("ALLERGEN_CONFLICT");
+  });
+});
+
 describe("search", () => {
   it("applies every filter", async () => {
     const user = await makeUser(db, { diet: "veg", allergens: ["peanut"] });

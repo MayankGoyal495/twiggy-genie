@@ -2,6 +2,7 @@ import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { createUIMessageStream, generateId, isStepCount, streamText, toUIMessageStream, type UIMessage, type UIMessageStreamWriter } from "ai";
 import type { Db } from "@/db/client";
 import type { PlaceResult, Preview, ToolName } from "@/mcp/server";
+import { rupees } from "@/domain/money";
 import type { User } from "@/server/auth";
 import { viewCart } from "@/server/cart";
 import { CONFIRM_QUESTION, isClearYes, pendingConfirmation, SECOND_CONFIRM_QUESTION } from "./consent";
@@ -22,6 +23,8 @@ export interface TurnInput {
   action?: "preview";
   abortSignal?: AbortSignal;
   onUsage?: (usage: Usage) => void;
+  /** The user gets a friendly sentence instead. Logs and evals need the real reason. */
+  onModelError?: (error: unknown) => void;
   onEnd?: (messages: UIMessage[]) => Promise<void> | void;
 }
 
@@ -29,7 +32,7 @@ export interface TurnInput {
  * One turn of conversation. Code handles the two steps that commit the user
  * (reviewing by button, and saying yes). The model handles everything else.
  */
-export function runTurn({ db, user, model, messages, action, abortSignal, onUsage, onEnd }: TurnInput) {
+export function runTurn({ db, user, model, messages, action, abortSignal, onUsage, onModelError, onEnd }: TurnInput) {
   return createUIMessageStream({
     originalMessages: messages,
     generateId,
@@ -65,11 +68,16 @@ export function runTurn({ db, user, model, messages, action, abortSignal, onUsag
           abortSignal,
           providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
           onStepEnd: ({ usage, response }) => onUsage?.({ modelId: response.modelId, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0 }),
-          onError: ({ error }) => console.error("Model call failed", error),
+          onError: ({ error }) => { console.error("Model call failed", error); onModelError?.(error); },
         });
         // Read here instead of merging, so the tools stay connected until the model is done.
-        for await (const chunk of toUIMessageStream({ stream: result.stream, sendStart: false, onError: friendlyError })) writer.write(chunk);
-        if (tools.previewIsCurrent()) say(writer, CONFIRM_QUESTION);
+        let failed = false;
+        for await (const chunk of toUIMessageStream({ stream: result.stream, sendStart: false, onError: friendlyError })) {
+          if (chunk.type !== "error") { writer.write(chunk); continue; }
+          failed = true;
+          say(writer, chunk.errorText); // as text, so it is saved with the chat and still there after a reload
+        }
+        if (!failed && tools.previewIsCurrent()) say(writer, CONFIRM_QUESTION);
       } finally {
         await tools.close();
       }
@@ -87,13 +95,13 @@ function say(writer: UIMessageStreamWriter, text: string) {
 function previewReply(output: ToolOutput): string {
   if (!output.ok) return output.error.message;
   const { total, restaurant, eta_minutes } = output.data as unknown as Preview;
-  return `That is ₹${total} from ${restaurant?.name}, arriving in about ${eta_minutes} minutes. ${CONFIRM_QUESTION}`;
+  return `That is ${rupees(total)} from ${restaurant?.name}, arriving in about ${eta_minutes} minutes. ${CONFIRM_QUESTION}`;
 }
 
 function placeReply(output: ToolOutput): string {
   if (!output.ok) return `I did not place it. ${output.error.message}`;
-  const { status, order, message } = output.data as unknown as PlaceResult;
-  if (status === "NEEDS_SECOND_CONFIRMATION") return `This is a large order: ${/Rs \d+/.exec(message)?.[0].replace("Rs ", "₹")}. Nothing is ordered yet. ${SECOND_CONFIRM_QUESTION}`;
+  const { status, order, total } = output.data as unknown as PlaceResult;
+  if (status === "NEEDS_SECOND_CONFIRMATION") return `This is a large order: ${rupees(total)}. Nothing is ordered yet. ${SECOND_CONFIRM_QUESTION}`;
   return `Done. ${order!.restaurant} has your order, and it should reach you in about ${order!.eta_minutes} minutes. I'll keep the status updated here.`;
 }
 
