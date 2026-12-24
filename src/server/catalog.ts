@@ -136,6 +136,11 @@ const HIDDEN_BECAUSE: Record<HiddenReason, string> = {
   over_price: "cost too much", too_slow: "take too long", low_rating: "are rated too low", spice: "have the wrong spice level",
 };
 
+export async function cuisinesIn(db: Db, city: string): Promise<string[]> {
+  const rows = await db.selectDistinct({ cuisine: restaurants.cuisine }).from(restaurants).where(eq(restaurants.city, city)).orderBy(restaurants.cuisine);
+  return rows.map((r) => r.cuisine);
+}
+
 /** An empty result should say why, so the agent can be honest instead of guessing. */
 async function explainNoMatch(db: Db, user: User, words: string[], rows: { restaurant: Restaurant }[], hidden: Partial<Record<HiddenReason, number>>) {
   const inCity = new Map(rows.map((r) => [r.restaurant.id, r.restaurant]));
@@ -148,7 +153,7 @@ async function explainNoMatch(db: Db, user: User, words: string[], rows: { resta
   const reasons = Object.entries(hidden).map(([reason, count]) => `${count} ${HIDDEN_BECAUSE[reason as HiddenReason]}`);
   return {
     why: reasons.length > 0 ? `${user.city} has this, but every dish was left out: ${reasons.join(", ")}.` : `Nothing in ${user.city} matches that dish, restaurant or cuisine.`,
-    cuisines_in_city: [...new Set([...inCity.values()].map((r) => r.cuisine))].sort(),
+    cuisines_in_city: await cuisinesIn(db, user.city),
     similar_restaurant_names: similar.map(({ name, restaurant_id }) => ({ name, restaurant_id })),
     only_available_in_other_cities: [...new Set(elsewhere.filter((d) => matchesWords(`${d.name} ${d.restaurant} ${d.cuisine}`, words)).map((d) => d.city))].sort(),
   };

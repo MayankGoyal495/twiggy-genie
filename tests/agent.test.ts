@@ -55,6 +55,14 @@ function conversation(user: User) {
 const noModel = new MockLanguageModelV4({ doStream: async () => { throw new Error("The model must not be called"); } });
 const orderCount = async (user: User) => (await listOrders(db, user)).length;
 
+describe("what the model is told", () => {
+  it("knows which cuisines the city really has", async () => {
+    const { model, calls } = scripted("Hello");
+    await conversation(await makeUser(db, { city: "Hyderabad" }))("something nice", model);
+    expect(JSON.stringify(calls[0]!.prompt)).toContain("Cuisines in Hyderabad: Biryani, Healthy, Seafood, South Indian.");
+  });
+});
+
 describe("when no model answers at all", () => {
   const down = new MockLanguageModelV4({ doStream: async () => { throw new Error("quota used up"); } });
 

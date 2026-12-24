@@ -5,6 +5,7 @@ import type { PlaceResult, Preview, SearchResult, ToolName } from "@/mcp/server"
 import { rupees } from "@/domain/money";
 import type { User } from "@/server/auth";
 import { viewCart } from "@/server/cart";
+import { cuisinesIn } from "@/server/catalog";
 import { CONFIRM_QUESTION, isClearYes, pendingConfirmation, SECOND_CONFIRM_QUESTION } from "./consent";
 import { plainFilters } from "./plain-search";
 import { instructions, textOf, toModelHistory } from "./prompt";
@@ -61,7 +62,7 @@ export function runTurn({ db, user, model, messages, action, abortSignal, onUsag
         const justAsked = lastReply?.role === "assistant" && !confirmationId && textOf(lastReply).endsWith("?");
         const result = streamText({
           model,
-          instructions: instructions(user, await viewCart(db, user), justAsked),
+          instructions: instructions(user, await viewCart(db, user), await cuisinesIn(db, user.city), justAsked),
           messages: toModelHistory(messages),
           tools: tools.forModel,
           stopWhen: isStepCount(MAX_STEPS),

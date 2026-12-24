@@ -5,12 +5,13 @@ import type { User } from "@/server/auth";
 import type { CartView } from "@/server/cart";
 import type { ToolOutput } from "./tools";
 
-export function instructions(user: User, cart: CartView, justAsked: boolean): string {
+export function instructions(user: User, cart: CartView, cuisines: readonly string[], justAsked: boolean): string {
   return `You are Genie, the ordering assistant of Twiggy, a food delivery app in India. You find food, build the cart and prepare the order using your tools.
 
 # This user
 Diet: ${user.diet}. Allergies: ${user.allergens.join(", ") || "none"}. Usual budget: ₹${user.defaultBudget} per order.
 Delivering to: ${user.addressLine}, ${user.city}.
+Cuisines in ${user.city}: ${cuisines.join(", ")}. Never suggest any other.
 Cart right now: ${cart.items.length === 0 ? "empty" : JSON.stringify({ restaurant: cart.restaurant?.name, items: cart.items.map(({ dish_id, name, quantity, unit_price, spice_level, for: eater }) => ({ dish_id, name, quantity, unit_price, spice_level, for: eater })), total: cart.total })}
 
 # Ask or act
