@@ -4,7 +4,17 @@ import { normaliseAllergens, unverifiableAllergens } from "@/domain/rules";
 import { CUISINES } from "@/domain/types";
 import { searchWords, type SearchFilters } from "@/server/catalog";
 
-const AVOIDING = /\b(allerg\w*|without|avoid|no|not|free)\b/;
+
+/**
+ * Where the things to avoid start: after "without" or "no", but anywhere if the
+ * word is "allergy" or "free", since people say both "peanut allergy" and
+ * "allergic to peanuts". May avoid too much, which is the safe way to be wrong.
+ */
+function avoidedPart(text: string): string {
+  if (/\b(allerg(y|ies)|free)\b/.test(text)) return text;
+  const start = text.search(/\b(allergic|intolerant|without|avoid|no(?! spice)|not(?! (too |so |very )?spicy)|don['’]?t|can['’]?t|cannot|never)\b/);
+  return start === -1 ? "" : text.slice(start);
+}
 
 /**
  * Turns a simple request into search filters without a model. Used only when no
@@ -26,19 +36,17 @@ export async function plainFilters(db: Db, request: string): Promise<SearchFilte
   if (cuisine) filters.cuisine = cuisine;
 
   const words = searchWords(text);
-  // Once someone says "no" or "allergic", every allergen they name is avoided. Too careful beats not careful enough.
-  if (AVOIDING.test(text)) {
-    const named = normaliseAllergens(words);
-    const unknown = new Set(unverifiableAllergens(named));
-    filters.avoid_allergens = named.filter((a) => !unknown.has(a));
-  }
+  const named = normaliseAllergens(searchWords(avoidedPart(text)));
+  const ordinaryWords = new Set(unverifiableAllergens(named));
+  const avoid = named.filter((a) => !ordinaryWords.has(a));
+  if (avoid.length > 0) filters.avoid_allergens = avoid;
 
   const names = await db.selectDistinct({ name: dishes.name }).from(dishes);
   const known = new Set(names.flatMap(({ name }) => searchWords(name.replace(/\(.*/, ""))));
-  const query = words.filter((w) => known.has(w) && w !== "veg" && !isAvoided(w, filters.avoid_allergens) && !cuisine?.toLowerCase().includes(w));
+  const query = words.filter((w) => known.has(w) && w !== "veg" && !isAvoided(w, avoid) && !cuisine?.toLowerCase().includes(w));
   if (query.length > 0) filters.query = query.join(" ");
 
-  return Object.values(filters).some((v) => !Array.isArray(v) || v.length > 0) ? filters : undefined;
+  return Object.keys(filters).length > 0 ? filters : undefined;
 }
 
-const isAvoided = (word: string, avoid: string[] = []) => normaliseAllergens([word]).some((a) => avoid.includes(a));
+const isAvoided = (word: string, avoid: string[]) => normaliseAllergens([word]).some((a) => avoid.includes(a));

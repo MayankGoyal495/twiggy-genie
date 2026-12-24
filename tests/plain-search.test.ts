@@ -25,5 +25,17 @@ describe("searching without a model", () => {
     expect(filters?.query).toBe("chicken");
   });
 
+  it("avoids what comes after 'without', not the dish itself", async () => {
+    expect(await plainFilters(db, "paneer without soy")).toEqual({ query: "paneer", avoid_allergens: ["soy"] });
+    expect(await plainFilters(db, "prawn curry, not too spicy")).toEqual({ query: "prawn curry", max_spice: 1 });
+  });
+
+  it.each([
+    ["egg and peanut allergy, want biryani", ["egg", "peanut"]],
+    ["allergic to nuts, prawns and egg", ["egg", "peanut", "shellfish", "tree_nut"]],
+    ["I don't want eggs", ["egg"]],
+    ["gluten free dessert", ["gluten"]],
+  ])("catches every allergen in %j", async (text, expected) => expect((await plainFilters(db, text))?.avoid_allergens).toEqual(expected));
+
   it.each(["make it two", "hello", "surprise me", "yes"])("does not guess at %j", async (text) => expect(await plainFilters(db, text)).toBeUndefined());
 });
