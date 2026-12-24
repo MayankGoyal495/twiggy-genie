@@ -1,5 +1,5 @@
 import { google } from "@ai-sdk/google";
-import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
+import type { LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4StreamPart } from "@ai-sdk/provider";
 
 /**
  * Tried in order. Gemini quotas are counted per model, so when one is used up
@@ -14,6 +14,13 @@ const START_WITHIN_MS = 8_000;
 function isUnavailable(error: unknown): boolean {
   const status = (error as { statusCode?: number }).statusCode;
   return status === 404 || status === 429 || (status !== undefined && status >= 500);
+}
+
+/** Google does not say which model answered. Without this, every fallback reply would be counted and priced as the first model. */
+function labelled(stream: ReadableStream<LanguageModelV4StreamPart>, modelId: string) {
+  return stream.pipeThrough(new TransformStream<LanguageModelV4StreamPart, LanguageModelV4StreamPart>({
+    start: (controller) => controller.enqueue({ type: "response-metadata", modelId }),
+  }));
 }
 
 /** One model that is really several: moves to the next when one is rate limited, down or silent. */
@@ -49,7 +56,10 @@ export function withFallback(models: readonly LanguageModelV4[], startWithinMs =
   return {
     specificationVersion: "v4", provider: primary.provider, modelId: primary.modelId, supportedUrls: primary.supportedUrls,
     doGenerate: (options) => attempt(options, (m, o) => m.doGenerate(o)),
-    doStream: (options) => attempt(options, (m, o) => m.doStream(o)),
+    doStream: (options) => attempt(options, async (m, o) => {
+      const result = await m.doStream(o);
+      return { ...result, stream: labelled(result.stream, m.modelId) };
+    }),
   };
 }
 

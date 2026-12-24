@@ -191,6 +191,15 @@ describe("model failover", () => {
     expect(silent.doStreamCalls).toHaveLength(1); // left alone for a minute
   });
 
+  it("reports the model that really answered, so the cost is right", async () => {
+    const backup = new MockLanguageModelV4({ modelId: "the-backup", doStream: scripted("Hello").model.doStream });
+    const { stream } = await withFallback([failing(429), backup]).doStream({ prompt: [] });
+    const parts: LanguageModelV4StreamPart[] = [];
+    for await (const part of stream) parts.push(part);
+    expect(parts[0]).toEqual({ type: "response-metadata", modelId: "the-backup" });
+    expect(parts.at(-1)?.type).toBe("finish");
+  });
+
   it("does not try other models once the user has left", async () => {
     const backup = scripted("Hello");
     const left = AbortSignal.abort();
