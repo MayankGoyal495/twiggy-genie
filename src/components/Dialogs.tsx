@@ -45,7 +45,8 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const url = `${window.location.origin}/mcp`;
-  const config = JSON.stringify({ mcpServers: { twiggy: { command: "npx", args: ["-y", "mcp-remote", url, "--header", `Authorization: Bearer ${token}`] } } }, null, 2);
+  // The header goes through env because some clients split arguments at spaces.
+  const config = JSON.stringify({ mcpServers: { twiggy: { command: "npx", args: ["-y", "mcp-remote", url, "--header", "Authorization:${TWIGGY_AUTH}"], env: { TWIGGY_AUTH: `Bearer ${token}` } } } }, null, 2);
   return (
     <Dialog title="Order from Claude or Cursor" onClose={onClose}>
       <p>Twiggy is also an MCP server, so other assistants can order for you with the same safety checks.</p>
@@ -54,7 +55,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
       {error && <p className="error" role="alert">{error}</p>}
       {token && (
         <>
-          <p>Paste this into your assistant’s MCP settings file. The token gives access to your cart and orders for 60 days and won’t be shown again.</p>
+          <p>Paste this into the MCP settings file of Claude Desktop or Cursor. The token gives access to your cart and orders for 60 days and won’t be shown again.</p>
           <pre>{config}</pre>
           <button className="primary" onClick={() => navigator.clipboard.writeText(config).then(() => setCopied(true), () => setError("Could not copy. Select the text and copy it yourself."))}>{copied ? "Copied" : "Copy settings"}</button>
         </>

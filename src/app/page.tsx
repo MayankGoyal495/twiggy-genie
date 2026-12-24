@@ -10,6 +10,9 @@ import { hostGroup } from "@/server/group";
 import { currentUser, publicUser } from "@/server/http";
 import { listOrders, trackOrder } from "@/server/orders";
 
+/** Every visitor sees their own page, so the build must not render it or touch the database. */
+export const dynamic = "force-dynamic";
+
 export default async function Home() {
   const user = await currentUser();
   if (!user) return <Welcome />;

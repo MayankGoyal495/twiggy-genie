@@ -150,7 +150,7 @@ dialog::backdrop { background: rgb(30 26 22 / 0.55); }
   .bar { flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.5rem 1rem; }
   .bar nav { order: 3; width: 100%; margin: 0 -0.7rem; }
   .bar .quiet { min-height: 2.25rem; font-size: 0.875rem; }
-  .profile-chip { margin-left: auto; max-width: 62%; }
+  .profile-chip { margin-left: auto; max-width: 62%; white-space: normal; text-align: left; line-height: 1.35; }
   .chat { grid-row: 2; }
   .messages, .composer { padding-inline: 1rem; }
   .rail { display: none; }

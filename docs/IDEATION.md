@@ -106,3 +106,13 @@ not the model, has checked.
 | Menu | All 25 dishes are returned, unsafe ones marked with the reason. Adding one is refused |
 | Over Rs 2,000 | The first `place_order` returns a *new* id and asks again. Only that one places the order |
 | Over default budget | Clearly flagged in cart and preview. A budget is a preference, an allergy is not |
+
+## 8. What changed while building
+
+The sections above are the original plan. These parts turned out differently:
+
+| Plan | What we built | Why |
+|---|---|---|
+| Voice, Hinglish and time-of-day ideas | Not built | Group orders solve a bigger problem, and one finished bonus beats four thin ones |
+| Genie gets `place_order` after the user agrees | Genie's model never gets it | Code can read a yes, so the model does not need that power |
+| Genie calls MCP over HTTP | Same route, token and schemas, called in-process | No extra hop, and the token never leaves the server |
