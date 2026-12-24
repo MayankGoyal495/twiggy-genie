@@ -4,11 +4,11 @@ import { confirmations, orderEvents, orders, restaurants } from "@/db/schema";
 import { CommerceError } from "@/domain/errors";
 import { CANCELLABLE, stepsReached } from "@/domain/lifecycle";
 import { rupees } from "@/domain/money";
-import { SECOND_CONFIRMATION_ABOVE } from "@/domain/rules";
+import { kitchenNote, SECOND_CONFIRMATION_ABOVE } from "@/domain/rules";
 import { newId, type User } from "./auth";
 import { assertOrderable, cartView, clearCart, fingerprint, loadCart, lockCart } from "./cart";
 
-export const CONFIRMATION_MINUTES = 10;
+const CONFIRMATION_MINUTES = 10;
 const confirmationExpiry = () => new Date(Date.now() + CONFIRMATION_MINUTES * 60_000);
 
 /** Checks everything and issues the only thing that can turn this exact cart into an order. */
@@ -33,7 +33,6 @@ export async function previewOrder(db: Db, user: User) {
     };
   });
 }
-export type OrderPreview = Awaited<ReturnType<typeof previewOrder>>;
 
 export async function placeOrder(db: Db, user: User, confirmationId: string) {
   return db.transaction(async (tx) => {
@@ -71,7 +70,7 @@ export async function placeOrder(db: Db, user: User, confirmationId: string) {
 
     const [order] = await tx.insert(orders).values({
       id: newId("ord"), userId: user.id, confirmationId: confirmation.id, restaurantId: loaded.restaurant!.id,
-      lines: loaded.lines.map((l) => ({ dish_id: l.dish.id, name: l.dish.name, quantity: l.quantity, unit_price: l.dish.price, for: l.eater.name })),
+      lines: loaded.lines.map((l) => ({ dish_id: l.dish.id, name: l.dish.name, quantity: l.quantity, unit_price: l.dish.price, for: l.eater.name, kitchen_note: kitchenNote(l.eater.allergens) })),
       total: loaded.total, address: user.addressLine, etaMinutes: loaded.etaMinutes, status: "PLACED", placedAt: new Date(),
     }).returning();
     await tx.insert(orderEvents).values({ orderId: order!.id, status: "PLACED", at: order!.placedAt });
@@ -91,7 +90,7 @@ async function orderView(tx: Db, order: OrderRow) {
     can_cancel: CANCELLABLE.includes(order.status), timeline: timeline.map((e) => ({ status: e.status, at: e.at.toISOString() })),
   };
 }
-export type OrderView = Awaited<ReturnType<typeof orderView>>;
+type OrderView = Awaited<ReturnType<typeof orderView>>;
 
 /** Loads the user's order under a lock and moves it to where the simulator says it is now. */
 async function loadCurrentOrder(tx: Db, user: User, orderId: string | undefined, now: Date): Promise<OrderRow> {
@@ -132,3 +131,4 @@ export async function listOrders(db: Db, user: User, limit = 10) {
   const now = new Date();
   return rows.map((o) => ({ ...o, status: o.status === "CANCELLED" ? o.status : stepsReached(o.placed_at, now).at(-1)!.status }));
 }
+export type PastOrder = Awaited<ReturnType<typeof listOrders>>[number];

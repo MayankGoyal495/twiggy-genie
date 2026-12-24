@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DIETS, ORDER_STATUSES } from "@/domain/types";
+import { CUISINES, DIETS, ORDER_STATUSES } from "@/domain/types";
 
 /** Tool inputs and outputs. The REST API validates with the same schemas. */
 
@@ -9,7 +9,7 @@ const allergens = z.array(z.string().max(40)).max(20);
 
 export const searchInput = z.object({
   query: z.string().max(120).optional().describe("Words from a dish or restaurant name, such as 'paneer biryani'. Leave out for taste words like 'spicy'; use the filters."),
-  cuisine: z.string().max(40).optional().describe("One of: South Indian, North Indian, Chinese, Street Food, Healthy, Seafood, Biryani, Desserts"),
+  cuisine: z.string().max(40).optional().describe(`One of: ${CUISINES.join(", ")}`),
   veg_only: z.boolean().optional(),
   max_price: z.number().positive().optional().describe("Highest price of a single dish, in rupees"),
   min_rating: z.number().min(0).max(5).optional().describe("Lowest restaurant rating"),
@@ -38,6 +38,8 @@ export const emptyInput = z.object({});
 export const placeInput = z.object({ confirmation_id: z.string().min(1).max(100).describe("The id returned by preview_order for exactly this cart") });
 export const trackInput = z.object({ order_id: z.string().max(60).optional().describe("Leave out for the latest order") });
 export const cancelInput = z.object({ order_id: z.string().max(60) });
+
+const kitchenNote = z.string().nullable().describe("Allergy note sent to the restaurant with this dish");
 
 const dish = z.object({
   dish_id: z.string(), name: z.string(), price: z.number(), veg_type: z.enum(["veg", "egg", "nonveg"]), jain_friendly: z.boolean(),
@@ -73,6 +75,7 @@ export const cartOutput = z.object({
   items: z.array(z.object({
     dish_id: z.string(), name: z.string(), quantity: z.number(), unit_price: z.number(), line_total: z.number(),
     spice_level: z.number(), allergens: z.array(z.string()), for: z.string().describe("Who will eat it: 'you' or a friend in a group order"),
+    kitchen_note: kitchenNote,
   })),
   total: z.number(),
   eta_minutes: z.number(),
@@ -89,7 +92,7 @@ export const previewOutput = cartOutput.extend({
 
 export const orderOutput = z.object({
   order_id: z.string(), status: z.enum(ORDER_STATUSES), restaurant: z.string(),
-  items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), unit_price: z.number(), for: z.string() })),
+  items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), unit_price: z.number(), for: z.string(), kitchen_note: kitchenNote })),
   total: z.number(), delivery_address: z.string(), eta_minutes: z.number(), placed_at: z.string(), can_cancel: z.boolean(),
   timeline: z.array(z.object({ status: z.enum(ORDER_STATUSES), at: z.string() })),
 });

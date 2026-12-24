@@ -18,6 +18,7 @@ describe("allergens", () => {
 
   it("keeps allergens it does not know and reports them as unverifiable", () => {
     expect(normaliseAllergens(["Sesame"])).toEqual(["sesame"]);
+    expect(normaliseAllergens(["peanut, milk and Eggs", "gluten free", "soy allergy"])).toEqual(["dairy", "egg", "gluten", "peanut", "soy"]);
     expect(unverifiableAllergens(["sesame", "peanut"])).toEqual(["sesame"]);
   });
 

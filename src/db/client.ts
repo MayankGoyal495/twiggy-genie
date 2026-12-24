@@ -1,4 +1,3 @@
-import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -23,13 +22,12 @@ export async function connectPostgres(url: string, options: { migrate?: boolean 
   return { db: db as unknown as Db, close: () => pool.end() };
 }
 
-/** Postgres compiled to wasm. Gives tests and local development a real database with no setup. */
-export async function connectEmbedded(directory?: string) {
+/** Postgres compiled to wasm, in memory. Gives tests and local development a real database with no setup. */
+export async function connectEmbedded() {
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
-  if (directory) mkdirSync(directory, { recursive: true });
-  const client = await PGlite.create(directory);
+  const client = await PGlite.create();
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder: MIGRATIONS });
   await seed(db as unknown as Db);
@@ -50,5 +48,5 @@ async function open(): Promise<Db> {
   const url = process.env.DATABASE_URL;
   if (url) return (await connectPostgres(url)).db;
   if (process.env.VERCEL) throw new Error("DATABASE_URL is not set");
-  return (await connectEmbedded(path.join(process.cwd(), ".data", "pg"))).db;
+  return (await connectEmbedded()).db;
 }

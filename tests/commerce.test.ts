@@ -6,7 +6,7 @@ import type { Db } from "@/db/client";
 import { confirmations, dishes, orders, users } from "@/db/schema";
 import { login, createUser, issueToken, userFromToken, revokeToken } from "@/server/auth";
 import { addToCart, viewCart } from "@/server/cart";
-import { getMenu, searchRestaurants } from "@/server/catalog";
+import { getMenu, pickDishes, searchRestaurants } from "@/server/catalog";
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from "@/server/orders";
 import { codeOf, makeUser, testDb } from "./helpers";
 
@@ -19,6 +19,45 @@ const openIn = (city: string) => restaurantRows.filter((r) => r.city === city &&
 const find = (city: string, test: (d: (typeof dishRows)[number]) => boolean) => dishRows.find((d) => openIn(city).includes(d.restaurant_id) && test(d))!;
 const inSameRestaurant = (d: { restaurant_id: string; id: string }) => dishRows.find((x) => x.restaurant_id === d.restaurant_id && x.id !== d.id)!;
 const place = async (user: Awaited<ReturnType<typeof makeUser>>) => placeOrder(db, user, (await previewOrder(db, user)).confirmation_id);
+
+describe("kitchen note", () => {
+  it("tells the restaurant about allergies, including ones mentioned only in chat", async () => {
+    const user = await makeUser(db, { diet: "nonveg", allergens: ["sesame"] });
+    const dish = find("Bengaluru", (d) => !d.allergens.includes("peanut"));
+    await addToCart(db, user, { dish_id: dish.id, avoid_allergens: ["peanuts"] });
+    const { order } = await place(user);
+    expect(order?.items[0]?.kitchen_note).toBe("Allergy: no peanut, sesame");
+  });
+});
+
+describe("an allergy mentioned in chat", () => {
+  it("applies to every later search and menu in the same order", async () => {
+    const user = await makeUser(db, { diet: "nonveg" });
+    const dairy = find("Bengaluru", (d) => d.allergens.includes("dairy") && dishRows.some((x) => x.restaurant_id === d.restaurant_id && !x.allergens.includes("dairy")));
+    const safe = dishRows.find((d) => d.restaurant_id === dairy.restaurant_id && !d.allergens.includes("dairy"))!;
+    await addToCart(db, user, { dish_id: safe.id, avoid_allergens: ["dairy"] });
+    const menu = await getMenu(db, user, dairy.restaurant_id);
+    expect(menu.dishes.find((d) => d.dish_id === dairy.id)?.safe_for_you).toBe(false);
+    const found = await searchRestaurants(db, user, { limit: 20 });
+    expect(found.restaurants.flatMap((r) => r.matching_dishes).some((d) => d.allergens.includes("dairy"))).toBe(false);
+    await place(user);
+    expect((await getMenu(db, user, dairy.restaurant_id)).dishes.find((d) => d.dish_id === dairy.id)?.safe_for_you).toBe(true);
+  });
+});
+
+describe("home picks", () => {
+  it("offers safe dishes within budget, one per cuisine", async () => {
+    const user = await makeUser(db, { diet: "veg", allergens: ["dairy"], budget: 300 });
+    const { dishes: picks } = await pickDishes(db, user);
+    expect(picks.length).toBeGreaterThan(2);
+    for (const pick of picks) {
+      expect(pick.price).toBeLessThanOrEqual(300);
+      expect(pick.veg_type).toBe("veg");
+      expect(pick.allergens).not.toContain("dairy");
+    }
+    expect(new Set(picks.map((p) => p.restaurant)).size).toBe(picks.length);
+  });
+});
 
 describe("emptying the cart", () => {
   it("drops the spending limit but keeps the allergy the user mentioned", async () => {

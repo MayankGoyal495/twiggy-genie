@@ -91,12 +91,13 @@ export const confirmations = pgTable("confirmations", {
   createdAt: createdAt(),
 }, (t) => [index("confirmations_user").on(t.userId)]);
 
-export interface OrderLine {
+interface OrderLine {
   dish_id: string;
   name: string;
   quantity: number;
   unit_price: number;
   for: string;
+  kitchen_note: string | null;
 }
 
 export const orders = pgTable("orders", {

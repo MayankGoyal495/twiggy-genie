@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { dishes, orders, restaurants } from "@/db/schema";
+import { carts, dishes, orders, restaurants } from "@/db/schema";
 import { CommerceError } from "@/domain/errors";
 import { travelMinutes } from "@/domain/geo";
 import { blockReasons, normaliseAllergens, unverifiableAllergens } from "@/domain/rules";
@@ -45,7 +45,7 @@ function matchesWords(text: string, words: readonly string[]): boolean {
   return words.every((w) => (/^\d+$/.test(w) ? tokens.includes(w) : haystack.includes(w)));
 }
 
-export function dishView(dish: Dish, travel: number) {
+function dishView(dish: Dish, travel: number) {
   return {
     dish_id: dish.id, name: dish.name, price: dish.price, veg_type: dish.vegType, jain_friendly: dish.jainFriendly,
     spice_level: dish.spiceLevel, allergens: dish.allergens, rating: dish.rating, eta_minutes: dish.prepMinutes + travel,
@@ -56,11 +56,17 @@ function restaurantView(r: Restaurant) {
   return { restaurant_id: r.id, name: r.name, cuisine: r.cuisine, city: r.city, rating: r.rating, is_open: r.isOpen, open_hours: r.openHours, price_band: r.priceBand };
 }
 
+/** Allergies the user mentioned during this order, on top of their profile. They apply until it is placed or cleared. */
+async function mentionedAllergens(db: Db, userId: string): Promise<string[]> {
+  const [cart] = await db.select({ allergens: carts.extraAllergens }).from(carts).where(eq(carts.userId, userId));
+  return cart?.allergens ?? [];
+}
+
 export async function searchRestaurants(db: Db, user: User, f: SearchFilters) {
   const rows = await db.select({ dish: dishes, restaurant: restaurantColumns }).from(dishes)
     .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId)).where(eq(restaurants.city, user.city));
 
-  const eater = { diet: user.diet, allergens: normaliseAllergens([...user.allergens, ...(f.avoid_allergens ?? [])]) };
+  const eater = { diet: user.diet, allergens: normaliseAllergens([...user.allergens, ...await mentionedAllergens(db, user.id), ...(f.avoid_allergens ?? [])]) };
   const timesOrdered = await countPastOrders(db, user.id);
   const words = searchWords(f.query ?? "");
   const hidden: Partial<Record<HiddenReason, number>> = {};
@@ -117,6 +123,14 @@ export async function searchRestaurants(db: Db, user: User, f: SearchFilters) {
   };
 }
 
+/** Ideas for someone who has not decided: the best safe dish from each cuisine, within their usual budget. */
+export async function pickDishes(db: Db, user: User) {
+  const { restaurants: found, total_dishes, hidden } = await searchRestaurants(db, user, { max_price: user.defaultBudget, limit: 20 });
+  const bestByCuisine = new Map(found.toReversed().map((r) => [r.cuisine, { ...r.matching_dishes[0]!, restaurant: r.name }]));
+  return { dishes: [...bestByCuisine.values()].toReversed(), total_dishes, hidden };
+}
+export type Picks = Awaited<ReturnType<typeof pickDishes>>;
+
 /** An empty result should say why, so the agent can be honest instead of guessing. */
 async function explainNoMatch(db: Db, user: User, words: string[], rows: { restaurant: Restaurant }[]) {
   const inCity = new Map(rows.map((r) => [r.restaurant.id, r.restaurant]));
@@ -140,11 +154,11 @@ async function countPastOrders(db: Db, userId: string): Promise<Map<string, numb
   return counts;
 }
 
-export async function getMenu(db: Db, user: User, restaurantId: string, extraAllergens: string[] = []) {
+export async function getMenu(db: Db, user: User, restaurantId: string, extraAllergens?: string[]) {
   const [restaurant] = await db.select(restaurantColumns).from(restaurants).where(eq(restaurants.id, restaurantId));
   if (!restaurant) throw new CommerceError("NOT_FOUND", `There is no restaurant with id ${restaurantId}.`, "Use search_restaurants to find a valid id.");
   const menu = await db.select().from(dishes).where(eq(dishes.restaurantId, restaurantId)).orderBy(dishes.id);
-  const eater = { diet: user.diet, allergens: normaliseAllergens([...user.allergens, ...extraAllergens]) };
+  const eater = { diet: user.diet, allergens: normaliseAllergens([...user.allergens, ...(extraAllergens ?? await mentionedAllergens(db, user.id))]) };
   const travel = travelMinutes(restaurant, user);
   return {
     restaurant: { ...restaurantView(restaurant), delivers_to_you: restaurant.city === user.city },

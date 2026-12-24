@@ -18,12 +18,12 @@ export type User = typeof users.$inferSelect;
 export const newId = (prefix: string, bytes = 12) => `${prefix}_${randomBytes(bytes).toString("base64url")}`;
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export async function hashPassword(password: string): Promise<string> {
+async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   return `${salt.toString("base64")}.${(await scrypt(password, salt, 64)).toString("base64")}`;
 }
 
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [salt, hash] = stored.split(".");
   if (!salt || !hash) return false;
   const expected = Buffer.from(hash, "base64");
@@ -39,7 +39,7 @@ export interface ProfileInput {
 }
 
 /** Turns loose input into a valid profile, or explains what is wrong with it. */
-export function parseProfile(input: ProfileInput) {
+function parseProfile(input: ProfileInput) {
   const diet = parseDiet(input.diet);
   if (!diet) throw new CommerceError("INVALID_INPUT", `Unknown diet "${input.diet}". Use veg, jain, eggetarian or nonveg.`);
   const city = parseCity(input.city);

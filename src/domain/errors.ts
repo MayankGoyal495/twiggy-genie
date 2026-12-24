@@ -21,7 +21,7 @@ const HTTP_STATUS = {
   RATE_LIMITED: 429,
 } as const;
 
-export type ErrorCode = keyof typeof HTTP_STATUS;
+type ErrorCode = keyof typeof HTTP_STATUS;
 
 export class CommerceError extends Error {
   constructor(

@@ -16,7 +16,8 @@ export const joinInput = z.object({
   /** Shown to the host's assistant, so it may only look like a name. */
   name: z.string().trim().regex(/^[\p{L}\p{M}][\p{L}\p{M} .'-]{0,19}$/u, "Use a short name with letters only"),
   diet: z.string(),
-  allergens: z.array(z.string().max(40)).max(20).default([]),
+  /** The host's assistant reads these too. */
+  allergens: z.array(z.string().trim().regex(/^[\p{L}\p{M} _-]{2,20}$/u, "Use one short word per allergy, such as sesame")).max(12).default([]),
 });
 
 export const friendItemInput = z.object({ dish_id: z.string().max(10), quantity: z.number().int().min(0).max(10) });
@@ -82,7 +83,7 @@ export async function groupView(db: Db, code: string, token: string | undefined)
   const hostName = host.kind === "guest" ? "Your friend" : host.name;
   const base = { host: hostName, restaurant: cart.restaurant.name };
   if (!member) return { ...base, me: null, dishes: [], items: [] };
-  const menu = await getMenu(db, { ...host, diet: member.diet, allergens: member.allergens }, cart.restaurant.restaurant_id);
+  const menu = await getMenu(db, { ...host, diet: member.diet, allergens: member.allergens }, cart.restaurant.restaurant_id, []); // the host's allergies are not theirs
   const mine = await db.select({ dishId: cartItems.dishId, quantity: cartItems.quantity }).from(cartItems).where(and(eq(cartItems.userId, host.id), eq(cartItems.eaterId, member.id)));
   const quantities = new Map(mine.map((i) => [i.dishId, i.quantity]));
   return {

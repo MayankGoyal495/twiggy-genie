@@ -5,14 +5,14 @@ import { cartItems, carts, groupMembers, groups, restaurants } from "@/db/schema
 import { CommerceError } from "@/domain/errors";
 import { travelMinutes } from "@/domain/geo";
 import { rupees } from "@/domain/money";
-import { assertSafe, blockReasons, MAX_QUANTITY, normaliseAllergens, SECOND_CONFIRMATION_ABOVE, unverifiableAllergens } from "@/domain/rules";
+import { assertSafe, blockReasons, kitchenNote, MAX_QUANTITY, normaliseAllergens, SECOND_CONFIRMATION_ABOVE, unverifiableAllergens } from "@/domain/rules";
 import type { Dish, Eater, Restaurant } from "@/domain/types";
 import type { User } from "./auth";
 import { loadDishes, restaurantColumns } from "./catalog";
 
-export const OWNER = "owner";
+const OWNER = "owner";
 
-export interface AddToCartInput {
+interface AddToCartInput {
   dish_id: string;
   quantity?: number;
   mode?: "add" | "set";
@@ -24,7 +24,7 @@ export interface AddToCartInput {
 
 type CartRow = typeof carts.$inferSelect;
 interface Line { dish: Dish; quantity: number; eater: Eater }
-export interface LoadedCart { cart: CartRow; restaurant?: Restaurant; lines: Line[]; total: number; etaMinutes: number }
+interface LoadedCart { cart: CartRow; restaurant?: Restaurant; lines: Line[]; total: number; etaMinutes: number }
 
 /** Locks the user's cart so that two requests cannot change or order it at once. */
 export async function lockCart(tx: Db, userId: string): Promise<CartRow> {
@@ -54,6 +54,8 @@ export async function loadCart(tx: Db, user: User, cart: CartRow): Promise<Loade
     etaMinutes: restaurant && lines.length > 0 ? Math.max(...lines.map((l) => l.dish.prepMinutes)) + travelMinutes(restaurant, user) : 0,
   };
 }
+
+const ownTotal = (lines: Line[]) => lines.filter((l) => l.eater.id === OWNER).reduce((sum, l) => sum + l.dish.price * l.quantity, 0);
 
 /** Every rule an order must satisfy. Runs at preview and again at place. */
 export function assertOrderable({ cart, restaurant, lines, total }: LoadedCart, user: User): void {
@@ -97,8 +99,9 @@ function buildReceipt({ cart, restaurant, lines, total, etaMinutes }: LoadedCart
     }
     if (eater.diet !== "nonveg") checks.push({ check: "diet", ok: diet.length === 0, detail: who + (diet.length > 0 ? diet.map((p) => p.text).join("; ") : `all ${eater.diet}`) });
   }
-  const limit = cart.maxTotal ?? user.defaultBudget;
-  checks.push({ check: "budget", ok: total <= limit, detail: total <= limit ? `within ${rupees(limit)}` : `${rupees(total - limit)} over ${cart.maxTotal === null ? "your usual" : "the"} ${rupees(limit)}` });
+  // A limit the user stated covers the whole order. Their usual budget is only about their own food, not their friends'.
+  const [spent, limit] = cart.maxTotal === null ? [ownTotal(lines), user.defaultBudget] : [total, cart.maxTotal];
+  checks.push({ check: "budget", ok: spent <= limit, detail: spent <= limit ? `within ${rupees(limit)}` : `${rupees(spent - limit)} over ${cart.maxTotal === null ? "your usual" : "the"} ${rupees(limit)}` });
   checks.push({ check: "restaurant", ok: restaurant.isOpen, detail: restaurant.isOpen ? "open now" : "closed" });
   checks.push({ check: "time", ok: true, detail: `about ${etaMinutes} min` });
   return checks;
@@ -110,13 +113,13 @@ export function cartView(loaded: LoadedCart, user: User) {
     restaurant: restaurant ? { restaurant_id: restaurant.id, name: restaurant.name, cuisine: restaurant.cuisine } : null,
     items: lines.map((l) => ({
       dish_id: l.dish.id, name: l.dish.name, quantity: l.quantity, unit_price: l.dish.price, line_total: l.dish.price * l.quantity,
-      spice_level: l.dish.spiceLevel, allergens: l.dish.allergens, for: l.eater.name,
+      spice_level: l.dish.spiceLevel, allergens: l.dish.allergens, for: l.eater.name, kitchen_note: kitchenNote(l.eater.allergens),
     })),
     total,
     eta_minutes: etaMinutes,
     max_total: cart.maxTotal,
     default_budget: user.defaultBudget,
-    over_default_budget: total > user.defaultBudget,
+    over_default_budget: ownTotal(lines) > user.defaultBudget,
     second_confirmation_needed: total > SECOND_CONFIRMATION_ABOVE,
     checks: buildReceipt(loaded, user),
   };

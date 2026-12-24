@@ -22,11 +22,14 @@ const ALLERGEN_WORDS: Record<string, readonly string[]> = {
   seafood: ["shellfish", "fish"],
 };
 
-/** "Tree Nuts" -> ["tree_nut"], "nuts" -> both kinds. Unknown words are kept, never dropped. */
+/**
+ * "Tree Nuts" -> ["tree_nut"], "nuts" -> both kinds, "peanut, milk" -> two allergens.
+ * Unknown words are kept, never dropped.
+ */
 export function normaliseAllergens(input: readonly string[]): string[] {
   const out = new Set<string>();
-  for (const raw of input) {
-    const key = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  for (const raw of input.flatMap((entry) => entry.toLowerCase().split(/[,;/&+]|\band\b|\bor\b/))) {
+    const key = raw.replace(/\b(allerg(y|ies|ic)|free|intoleran(t|ce))\b/g, "").trim().replace(/[\s-]+/g, "_");
     if (!key) continue;
     for (const allergen of ALLERGEN_WORDS[key] ?? [key]) out.add(allergen);
   }
@@ -43,17 +46,22 @@ export function parseDiet(input: string): Diet | undefined {
   }
 }
 
+/** Printed under a dish on the order, so the restaurant is told too and not only our checks. */
+export function kitchenNote(allergens: readonly string[]): string | null {
+  return allergens.length > 0 ? `Allergy: no ${allergens.join(", ").replaceAll("_", " ")}` : null;
+}
+
 /** Allergens the dataset has no tag for, so we can only match them against dish names. */
 export function unverifiableAllergens(allergens: readonly string[]): string[] {
   return allergens.filter((a) => !(TAGGED_ALLERGENS as readonly string[]).includes(a));
 }
 
-export function conflictingAllergens(dish: Dish, allergens: readonly string[]): string[] {
+function conflictingAllergens(dish: Dish, allergens: readonly string[]): string[] {
   const name = dish.name.toLowerCase();
   return allergens.filter((a) => dish.allergens.includes(a) || name.includes(a.replaceAll("_", " ")));
 }
 
-export function fitsDiet(dish: Dish, diet: Diet): boolean {
+function fitsDiet(dish: Dish, diet: Diet): boolean {
   return ALLOWED_VEG_TYPES[diet].includes(dish.vegType) && (diet !== "jain" || dish.jainFriendly);
 }
 

@@ -4,7 +4,7 @@ import type { OrderStatus } from "./types";
  * The order simulator. Status is a function of elapsed time, so it needs no
  * background process and survives a serverless host going to sleep.
  */
-export const TIMELINE: readonly { status: OrderStatus; atSecond: number }[] = [
+const TIMELINE: readonly { status: OrderStatus; atSecond: number }[] = [
   { status: "PLACED", atSecond: 0 },
   { status: "ACCEPTED", atSecond: 20 },
   { status: "PREPARING", atSecond: 45 },
