@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { cartItems, carts, groupMembers, groups, restaurants } from "@/db/schema";
 import { CommerceError } from "@/domain/errors";
 import { travelMinutes } from "@/domain/geo";
+import { rupees } from "@/domain/money";
 import { assertSafe, blockReasons, MAX_QUANTITY, normaliseAllergens, SECOND_CONFIRMATION_ABOVE, unverifiableAllergens } from "@/domain/rules";
 import type { Dish, Eater, Restaurant } from "@/domain/types";
 import type { User } from "./auth";
@@ -70,7 +71,7 @@ function assertDeliverable(restaurant: Restaurant, user: User) {
 }
 
 const overBudget = (total: number, limit: number) =>
-  new CommerceError("OVER_STATED_BUDGET", `That comes to Rs ${total}, over the Rs ${limit} limit set for this order.`,
+  new CommerceError("OVER_STATED_BUDGET", `That comes to ${rupees(total)}, over the ${rupees(limit)} limit set for this order.`,
     "Tell the user. Only if they agree to spend more, call add_to_cart again with a higher max_total.", { total, max_total: limit });
 
 export interface Check { check: "allergens" | "diet" | "budget" | "restaurant" | "time"; ok: boolean; detail: string }
@@ -97,7 +98,7 @@ function buildReceipt({ cart, restaurant, lines, total, etaMinutes }: LoadedCart
     if (eater.diet !== "nonveg") checks.push({ check: "diet", ok: diet.length === 0, detail: who + (diet.length > 0 ? diet.map((p) => p.text).join("; ") : `all ${eater.diet}`) });
   }
   const limit = cart.maxTotal ?? user.defaultBudget;
-  checks.push({ check: "budget", ok: total <= limit, detail: total <= limit ? `within Rs ${limit}` : `Rs ${total - limit} over ${cart.maxTotal === null ? "your usual" : "the"} Rs ${limit}` });
+  checks.push({ check: "budget", ok: total <= limit, detail: total <= limit ? `within ${rupees(limit)}` : `${rupees(total - limit)} over ${cart.maxTotal === null ? "your usual" : "the"} ${rupees(limit)}` });
   checks.push({ check: "restaurant", ok: restaurant.isOpen, detail: restaurant.isOpen ? "open now" : "closed" });
   checks.push({ check: "time", ok: true, detail: `about ${etaMinutes} min` });
   return checks;
@@ -173,13 +174,26 @@ export async function addToCart(db: Db, user: User, input: AddToCartInput, eater
 
     const after = await loadCart(tx, user, cart);
     if (quantity > 0 && cart.maxTotal !== null && after.total > cart.maxTotal) throw overBudget(after.total, cart.maxTotal);
-    if (after.lines.length === 0) { cart.restaurantId = null; after.restaurant = undefined; }
+    if (after.lines.length === 0) {
+      // A spending limit belongs to one order. Allergies stay, since forgetting one is dangerous.
+      cart.restaurantId = null;
+      cart.maxTotal = null;
+      after.restaurant = undefined;
+    }
     await tx.update(carts).set({ restaurantId: cart.restaurantId, extraAllergens: cart.extraAllergens, maxTotal: cart.maxTotal }).where(eq(carts.userId, user.id));
     return cartView(after, user);
   });
 }
 
-/** Empties the cart and ends any group order attached to it. */
+/** Starting over. Takes the cart lock so a friend cannot add a dish halfway through. */
+export async function emptyCart(db: Db, userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockCart(tx, userId);
+    await clearCart(tx, userId);
+  });
+}
+
+/** Empties the cart and ends any group order attached to it. The caller holds the lock. */
 export async function clearCart(tx: Db, userId: string): Promise<void> {
   await tx.delete(cartItems).where(eq(cartItems.userId, userId));
   await tx.delete(groups).where(eq(groups.hostId, userId));

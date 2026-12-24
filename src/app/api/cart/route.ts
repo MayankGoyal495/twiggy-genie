@@ -1,5 +1,5 @@
 import { addToCartInput } from "@/mcp/schemas";
-import { addToCart, clearCart, viewCart } from "@/server/cart";
+import { addToCart, emptyCart, viewCart } from "@/server/cart";
 import { body, requireUser, route } from "@/server/http";
 
 export const GET = route(async (request) => {
@@ -14,6 +14,6 @@ export const POST = route(async (request) => {
 
 export const DELETE = route(async (request) => {
   const { db, user } = await requireUser(request);
-  await clearCart(db, user.id);
+  await emptyCart(db, user.id);
   return viewCart(db, user);
 });
