@@ -43,10 +43,15 @@ export function withFallback(models: readonly LanguageModelV4[]): LanguageModelV
   };
 }
 
+/** An empty setting, as in a copied .env.example, means the defaults. */
+export function modelIds(setting = ""): string[] {
+  const ids = setting.split(",").map((id) => id.trim()).filter(Boolean);
+  return ids.length > 0 ? ids : DEFAULT_MODELS;
+}
+
 let genieModel: LanguageModelV4 | undefined;
 
 export function getGenieModel(): LanguageModelV4 {
-  const ids = process.env.GENIE_MODELS?.split(",").map((id) => id.trim()).filter(Boolean) ?? DEFAULT_MODELS;
-  genieModel ??= withFallback(ids.map((id) => google(id)));
+  genieModel ??= withFallback(modelIds(process.env.GENIE_MODELS).map((id) => google(id)));
   return genieModel;
 }

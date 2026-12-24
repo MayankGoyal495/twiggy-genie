@@ -5,7 +5,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CONFIRM_QUESTION, isClearYes } from "@/agent/consent";
 import { runTurn } from "@/agent/genie";
-import { withFallback } from "@/agent/model";
+import { DEFAULT_MODELS, modelIds, withFallback } from "@/agent/model";
 import { textOf } from "@/agent/prompt";
 import type { Db } from "@/db/client";
 import type { User } from "@/server/auth";
@@ -54,6 +54,28 @@ function conversation(user: User) {
 
 const noModel = new MockLanguageModelV4({ doStream: async () => { throw new Error("The model must not be called"); } });
 const orderCount = async (user: User) => (await listOrders(db, user)).length;
+
+describe("when no model answers at all", () => {
+  const down = new MockLanguageModelV4({ doStream: async () => { throw new Error("quota used up"); } });
+
+  it("still finds food with a plain search, and respects allergies", async () => {
+    const user = await makeUser(db, { diet: "nonveg", allergens: ["peanut"] });
+    const reply = await conversation(user)("spicy chicken under 400", down);
+    expect(reply.tools).toEqual(["search_restaurants"]);
+    expect(reply.text).toContain("plain search");
+  });
+
+  it("does not guess when there is nothing to search for", async () => {
+    const reply = await conversation(await makeUser(db))("make it two", down);
+    expect(reply.tools).toEqual([]);
+    expect(reply.text).toContain("nothing was ordered");
+  });
+
+  it("treats an empty model setting as the defaults", () => {
+    expect(modelIds("")).toEqual(DEFAULT_MODELS);
+    expect(modelIds(" a, b ,")).toEqual(["a", "b"]);
+  });
+});
 
 describe("when the model fails halfway", () => {
   it("keeps an explanation in the chat and does not ask for a yes", async () => {

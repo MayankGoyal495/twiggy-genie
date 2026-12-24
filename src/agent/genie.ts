@@ -1,11 +1,12 @@
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { createUIMessageStream, generateId, isStepCount, streamText, toUIMessageStream, type UIMessage, type UIMessageStreamWriter } from "ai";
 import type { Db } from "@/db/client";
-import type { PlaceResult, Preview, ToolName } from "@/mcp/server";
+import type { PlaceResult, Preview, SearchResult, ToolName } from "@/mcp/server";
 import { rupees } from "@/domain/money";
 import type { User } from "@/server/auth";
 import { viewCart } from "@/server/cart";
 import { CONFIRM_QUESTION, isClearYes, pendingConfirmation, SECOND_CONFIRM_QUESTION } from "./consent";
+import { plainFilters } from "./plain-search";
 import { instructions, textOf, toModelHistory } from "./prompt";
 import { connectTools, type ToolOutput } from "./tools";
 
@@ -13,7 +14,7 @@ const MAX_STEPS = 8;
 
 export interface Usage { modelId: string; inputTokens: number; outputTokens: number }
 
-export interface TurnInput {
+interface TurnInput {
   db: Db;
   user: User;
   model: LanguageModelV4;
@@ -71,13 +72,19 @@ export function runTurn({ db, user, model, messages, action, abortSignal, onUsag
           onError: ({ error }) => { console.error("Model call failed", error); onModelError?.(error); },
         });
         // Read here instead of merging, so the tools stay connected until the model is done.
-        let failed = false;
+        let failure: string | undefined;
+        let usedTools = false;
         for await (const chunk of toUIMessageStream({ stream: result.stream, sendStart: false, onError: friendlyError })) {
-          if (chunk.type !== "error") { writer.write(chunk); continue; }
-          failed = true;
-          say(writer, chunk.errorText); // as text, so it is saved with the chat and still there after a reload
+          if (chunk.type === "tool-input-available") usedTools = true;
+          if (chunk.type === "error") failure = chunk.errorText;
+          else writer.write(chunk);
         }
-        if (!failed && tools.previewIsCurrent()) say(writer, CONFIRM_QUESTION);
+        if (failure !== undefined) {
+          // Said as normal text, so it is saved with the chat and still there after a reload.
+          const filters = usedTools ? undefined : await plainFilters(db, text);
+          return say(writer, filters ? plainReply(await callVisibly("search_restaurants", filters)) : failure);
+        }
+        if (tools.previewIsCurrent()) say(writer, CONFIRM_QUESTION);
       } finally {
         await tools.close();
       }
@@ -103,6 +110,11 @@ function placeReply(output: ToolOutput): string {
   const { status, order, total } = output.data as unknown as PlaceResult;
   if (status === "NEEDS_SECOND_CONFIRMATION") return `This is a large order: ${rupees(total)}. Nothing is ordered yet. ${SECOND_CONFIRM_QUESTION}`;
   return `Done. ${order!.restaurant} has your order, and it should reach you in about ${order!.eta_minutes} minutes. I'll keep the status updated here.`;
+}
+
+function plainReply(output: ToolOutput): string {
+  const found = output.ok && (output.data as unknown as SearchResult).total_dishes > 0;
+  return found ? "I can't chat right now, so this is a plain search. Tap Add on anything you like." : "I can't chat right now, and a plain search found nothing for that. Try a dish name or a higher price.";
 }
 
 function friendlyError(error: unknown): string {
