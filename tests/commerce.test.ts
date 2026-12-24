@@ -45,6 +45,31 @@ describe("an allergy mentioned in chat", () => {
   });
 });
 
+describe("cancelling without an order id", () => {
+  it("cancels the only open order, and asks which one if there are two", async () => {
+    const user = await makeUser(db, { diet: "nonveg" });
+    const dish = find("Bengaluru", () => true);
+    const order = async () => { await addToCart(db, user, { dish_id: dish.id }); await place(user); };
+    expect(await codeOf(cancelOrder(db, user))).toBe("CANNOT_CANCEL");
+    await order();
+    expect((await cancelOrder(db, user)).status).toBe("CANCELLED");
+    await order();
+    await order();
+    expect(await codeOf(cancelOrder(db, user))).toBe("CANNOT_CANCEL");
+  });
+});
+
+describe("a diet typed as a search word", () => {
+  it("filters by it instead of looking for a dish with that name", async () => {
+    const user = await makeUser(db, { diet: "nonveg" });
+    const jain = (await searchRestaurants(db, user, { query: "jain food", limit: 20 })).restaurants.flatMap((r) => r.matching_dishes);
+    expect(jain.length).toBeGreaterThan(0);
+    expect(jain.every((d) => d.jain_friendly && d.veg_type === "veg")).toBe(true);
+    const veg = (await searchRestaurants(db, user, { query: "vegetarian biryani" })).no_match_help ?? (await searchRestaurants(db, user, { query: "vegetarian rice" }));
+    expect(JSON.stringify(veg)).not.toContain('"nonveg"');
+  });
+});
+
 describe("a search that finds nothing", () => {
   it("says whether the food is missing or was left out for a reason", async () => {
     const user = await makeUser(db, { diet: "nonveg", allergens: ["soy"], city: "Hyderabad" });

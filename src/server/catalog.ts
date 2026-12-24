@@ -66,9 +66,12 @@ export async function searchRestaurants(db: Db, user: User, f: SearchFilters) {
   const rows = await db.select({ dish: dishes, restaurant: restaurantColumns }).from(dishes)
     .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId)).where(eq(restaurants.city, user.city));
 
-  const eater = { diet: user.diet, allergens: normaliseAllergens([...user.allergens, ...await mentionedAllergens(db, user.id), ...(f.avoid_allergens ?? [])]) };
+  // No dish is called "Jain" or "vegetarian". People who type that mean the diet, so filter by it.
+  const typed = searchWords(f.query ?? "");
+  const words = typed.filter((w) => w !== "jain" && w !== "vegetarian");
+  const vegOnly = f.veg_only || typed.includes("vegetarian");
+  const eater = { diet: typed.includes("jain") ? "jain" as const : user.diet, allergens: normaliseAllergens([...user.allergens, ...await mentionedAllergens(db, user.id), ...(f.avoid_allergens ?? [])]) };
   const timesOrdered = await countPastOrders(db, user.id);
-  const words = searchWords(f.query ?? "");
   const hidden: Partial<Record<HiddenReason, number>> = {};
   const hide = (reason: HiddenReason) => { hidden[reason] = (hidden[reason] ?? 0) + 1; };
   const matches: { dish: Dish; restaurant: Restaurant; travel: number; eta: number; past: number }[] = [];
@@ -84,7 +87,7 @@ export async function searchRestaurants(db: Db, user: User, f: SearchFilters) {
     const reasons = blockReasons(dish, eater);
     if (reasons.some((r) => r.startsWith("contains"))) hide("allergen");
     else if (reasons.length > 0) hide("diet");
-    else if (f.veg_only && dish.vegType !== "veg") hide("not_veg");
+    else if (vegOnly && dish.vegType !== "veg") hide("not_veg");
     else if (!restaurant.isOpen) hide("closed");
     else if (f.max_price !== undefined && dish.price > f.max_price) hide("over_price");
     else if (f.max_eta_minutes !== undefined && eta > f.max_eta_minutes) hide("too_slow");

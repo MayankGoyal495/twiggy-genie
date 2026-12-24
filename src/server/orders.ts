@@ -112,9 +112,17 @@ export async function trackOrder(db: Db, user: User, orderId?: string, now = new
   return db.transaction(async (tx) => orderView(tx, await loadCurrentOrder(tx, user, orderId, now)));
 }
 
-export async function cancelOrder(db: Db, user: User, orderId: string, now = new Date()): Promise<OrderView> {
+async function onlyCancellableOrder(tx: Db, user: User): Promise<string> {
+  const open = (await listOrders(tx, user)).filter((o) => CANCELLABLE.includes(o.status));
+  if (open.length === 1) return open[0]!.order_id;
+  if (open.length === 0) throw new CommerceError("CANNOT_CANCEL", "There is no order that can still be cancelled.", "Orders can be cancelled until the kitchen starts preparing them.");
+  throw new CommerceError("CANNOT_CANCEL", `Which order? ${open.map((o) => `${o.restaurant} (${o.order_id})`).join(" or ")} can still be cancelled.`, "Ask the user which one, then pass its order_id.");
+}
+
+/** Without an id, cancels the order only if there is exactly one it could mean. */
+export async function cancelOrder(db: Db, user: User, orderId?: string, now = new Date()): Promise<OrderView> {
   return db.transaction(async (tx) => {
-    const order = await loadCurrentOrder(tx, user, orderId, now);
+    const order = await loadCurrentOrder(tx, user, orderId ?? await onlyCancellableOrder(tx, user), now);
     if (!CANCELLABLE.includes(order.status)) {
       throw new CommerceError("CANNOT_CANCEL", `This order is already ${order.status.toLowerCase().replaceAll("_", " ")}, so it cannot be cancelled.`, "Orders can be cancelled until the kitchen starts preparing them.");
     }

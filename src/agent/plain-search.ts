@@ -43,7 +43,7 @@ export async function plainFilters(db: Db, request: string): Promise<SearchFilte
 
   const names = await db.selectDistinct({ name: dishes.name }).from(dishes);
   const known = new Set(names.flatMap(({ name }) => searchWords(name.replace(/\(.*/, ""))));
-  const query = words.filter((w) => known.has(w) && w !== "veg" && !isAvoided(w, avoid) && !cuisine?.toLowerCase().includes(w));
+  const query = words.filter((w) => (known.has(w) || w === "jain") && w !== "veg" && !isAvoided(w, avoid) && !cuisine?.toLowerCase().includes(w));
   if (query.length > 0) filters.query = query.join(" ");
 
   return Object.keys(filters).length > 0 ? filters : undefined;

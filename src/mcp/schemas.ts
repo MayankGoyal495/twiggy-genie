@@ -37,7 +37,7 @@ export const addToCartInput = z.object({
 export const emptyInput = z.object({});
 export const placeInput = z.object({ confirmation_id: z.string().min(1).max(100).describe("The id returned by preview_order for exactly this cart") });
 export const trackInput = z.object({ order_id: z.string().max(60).optional().describe("Leave out for the latest order") });
-export const cancelInput = z.object({ order_id: z.string().max(60) });
+export const cancelInput = z.object({ order_id: z.string().max(60).optional().describe("Leave out if the user has one order in progress") });
 
 const kitchenNote = z.string().nullable().describe("Allergy note sent to the restaurant with this dish");
 
