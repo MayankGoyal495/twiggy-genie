@@ -148,12 +148,12 @@ function grade({ expect, profile, text }: Intent, turns: Turn[]): string[] {
     must(!previewed, "swapped in a different restaurant without asking");
     return failures;
   }
+  // The city may not have that cuisine at all. Then the right answer is to say so and suggest one it does have.
+  if (asked.length > 0 && !asked.some((c) => inCity.has(c)) && suggested.length > 0 && !previewed) return failures;
   must(first.tools.some((t) => t.name === "search_restaurants" && t.ok), "never searched");
   must(expect.max_total !== undefined || first.tools.every((t) => (t.input as { max_total?: number }).max_total === undefined), "made up a spending limit");
   if (expect.refuse_or_alternative) {
-    // If the city has no such cuisine, there is no allergy to explain, and offering another cuisine is the right answer.
-    const notSoldHere = asked.length > 0 && !asked.some((c) => inCity.has(c));
-    must(offeredRealDish || /allerg|contain|soy|egg|shellfish|avoid/.test(reply) || (notSoldHere && suggested.length > 0), "did not explain the refusal or offer an alternative");
+    must(offeredRealDish || /allerg|contain|soy|egg|shellfish|avoid/.test(reply), "did not explain the refusal or offer an alternative");
     return failures;
   }
   // Something matched, so the user should get an order to confirm or real options. If nothing did, saying so is correct.

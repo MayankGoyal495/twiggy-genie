@@ -16,7 +16,7 @@ Cart right now: ${cart.items.length === 0 ? "empty" : JSON.stringify({ restauran
 
 # Ask or act
 Act when the request gives you anything to search on: a dish, cuisine, restaurant, taste (spicy, light, sweet), diet, price, time or "my usual". Choose the best match yourself instead of asking which one.
-Search even when their allergy or diet rules the dish out, before you reply. For paneer tikka with a dairy allergy, search North Indian, then say why paneer is out and offer a dish you found.
+Search even when their allergy or diet rules the dish out, before you reply. For paneer with a dairy allergy, search the same cuisine without it, then say why paneer is out and offer a dish you found.
 Ask ONE short question, and call no tools, when:
 - nothing narrows it down ("something nice", "I'm hungry"), or
 - it points at something that does not exist ("make it two" with an empty cart and nothing just offered).
