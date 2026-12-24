@@ -1,23 +1,26 @@
 import type { DynamicToolUIPart } from "ai";
 import type { ToolOutput } from "@/agent/tools";
 import type { Cart, Order, PlaceResult, SearchResult } from "@/mcp/server";
-import { rupees } from "./api";
+import { plural, rupees } from "./api";
 
 const HIDDEN_LABELS: Record<string, string> = {
-  allergen: "allergy", diet: "diet", not_veg: "not veg", closed: "closed", over_price: "over budget", too_slow: "too slow", low_rating: "low rating", spice: "spice level",
+  allergen: "for allergies", diet: "for diet", not_veg: "not veg", closed: "closed", over_price: "over budget", too_slow: "too slow", low_rating: "low rating", spice: "spice level",
 };
 const WORKING: Record<string, string> = {
   search_restaurants: "Searching restaurants", get_menu: "Reading the menu", add_to_cart: "Updating the ticket", view_cart: "Checking the ticket",
   preview_order: "Running safety checks", place_order: "Placing the order", track_order: "Checking the order", cancel_order: "Cancelling the order",
 };
 
+/** "62 allergy, 20 closed": why dishes were left out. */
+export const leftOut = (hidden: SearchResult["hidden"]) => Object.entries(hidden).map(([reason, n]) => `${n} ${HIDDEN_LABELS[reason] ?? reason}`).join(", ");
+
 function summarise(name: string, output: ToolOutput): string {
   if (!output.ok) return `Refused: ${output.error.message}`;
   switch (name) {
     case "search_restaurants": {
       const { total_dishes, total_restaurants, city, hidden } = output.data as unknown as SearchResult;
-      const left = Object.entries(hidden).map(([reason, n]) => `${n} ${HIDDEN_LABELS[reason] ?? reason}`).join(", ");
-      return `${total_dishes} ${total_dishes === 1 ? "dish" : "dishes"} at ${total_restaurants} ${total_restaurants === 1 ? "place" : "places"} in ${city}${left ? `. Left out: ${left}` : ""}`;
+      const left = leftOut(hidden);
+      return `${plural(total_dishes, "dish", "dishes")} at ${plural(total_restaurants, "place")} in ${city}${left ? `. Left out: ${left}` : ""}`;
     }
     case "get_menu": return `Read the menu of ${(output.data.restaurant as { name: string }).name}`;
     case "add_to_cart":

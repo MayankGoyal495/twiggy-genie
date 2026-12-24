@@ -38,7 +38,7 @@ export function Welcome() {
         <h1>Tell it what you can’t eat. Then just ask for dinner.</h1>
         <p>Genie finds the food, checks every dish against your diet and allergies, and never orders until you say yes.</p>
       </section>
-      <form className="ticket welcome-ticket" onSubmit={submit}>
+      <form className="hanging" onSubmit={submit}><div className="ticket welcome-ticket">
         <div className="tabs" role="group" aria-label="How do you want to start?">
           {([["guest", "Try it now"], ["signup", "Sign up"], ["login", "Log in"]] as const).map(([key, label]) => (
             <button key={key} type="button" aria-pressed={mode === key} onClick={() => { setMode(key); setError(""); }}>{label}</button>
@@ -57,7 +57,28 @@ export function Welcome() {
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? "One moment…" : { guest: "Start ordering", signup: "Create account", login: "Log in" }[mode]}</button>
         {mode === "guest" && <p className="note">No account needed. This is a demo, so no real food or money is involved.</p>}
-      </form>
+      </div></form>
+      <Example />
     </main>
+  );
+}
+
+/** Shows the idea before asking for anything: a dish, and the checks that came with it. */
+function Example() {
+  return (
+    <figure className="example">
+      <div className="hanging">
+        <div className="ticket">
+          <p className="ticket-title">Royal Co 19</p>
+          <ul className="lines">
+            <li><div><span>Schezwan Fried Rice</span><small className="kitchen-note">Allergy: no peanut</small><small>Has soy</small></div><span className="fixed-quantity">1</span><span className="amount">₹228</span></li>
+          </ul>
+          <ul className="stamps">
+            {["no peanut listed", "all veg", "within ₹300"].map((check) => <li key={check} className="stamp"><span aria-hidden>✓</span>{check}</li>)}
+          </ul>
+        </div>
+      </div>
+      <figcaption>An example. Every order comes with its checks, and the kitchen gets your allergy note.</figcaption>
+    </figure>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CITIES } from "@/domain/geo";
+import { normaliseAllergens } from "@/domain/rules";
 import { TAGGED_ALLERGENS, type Diet } from "@/domain/types";
 import { words } from "./api";
 
@@ -16,8 +17,7 @@ export function EatingFields({ value, onChange }: { value: Eating; onChange: (va
   const toggle = (allergen: string) =>
     onChange({ ...value, allergens: value.allergens.includes(allergen) ? value.allergens.filter((a) => a !== allergen) : [...value.allergens, allergen] });
   const addOther = () => {
-    const allergen = other.trim().toLowerCase();
-    if (allergen && !value.allergens.includes(allergen)) onChange({ ...value, allergens: [...value.allergens, allergen] });
+    if (other.trim()) onChange({ ...value, allergens: normaliseAllergens([...value.allergens, other]) });
     setOther("");
   };
 

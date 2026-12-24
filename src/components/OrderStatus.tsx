@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Order } from "@/mcp/server";
 
-export const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"] as const;
+const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"] as const;
 const LABELS: Record<Order["status"], string> = {
   PLACED: "Order sent", ACCEPTED: "Restaurant accepted", PREPARING: "Cooking", OUT_FOR_DELIVERY: "On the way", DELIVERED: "Delivered", CANCELLED: "Cancelled",
 };
@@ -24,7 +24,20 @@ export function useLiveOrder(initial: Order | null) {
     };
     return () => source.close();
   }, [id]);
+  // Visible while the user is in another tab.
+  useEffect(() => { document.title = order && !isFinished(order) ? `${LABELS[order.status]} | Twiggy Genie` : "Twiggy Genie"; }, [order]);
   return [order, setOrder] as const;
+}
+
+/** The order in one line, for the chat. The ticket has the full timeline. */
+export function Progress({ order }: { order: Order }) {
+  const reached = STEPS.findIndex((step) => step === order.status);
+  return (
+    <div className="progress" role="status">
+      <b>{LABELS[order.status]}</b>
+      {reached >= 0 && <span aria-hidden>{STEPS.map((step, i) => <i key={step} className={i <= reached ? "reached" : ""} />)}</span>}
+    </div>
+  );
 }
 
 export function Timeline({ order }: { order: Order }) {

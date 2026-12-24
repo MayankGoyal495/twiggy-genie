@@ -18,13 +18,14 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   );
 }
 
-export function ProfileDialog({ user, onSaved, onClose }: { user: PublicUser; onSaved: (user: PublicUser) => void; onClose: () => void }) {
+export function ProfileDialog({ user, onSaved, onClose }: { user: PublicUser; onSaved: () => void; onClose: () => void }) {
   const [profile, setProfile] = useState<ProfileValues>({ diet: user.diet, allergens: user.allergens, city: user.city, budget: user.budget, address: user.address });
   const [error, setError] = useState("");
   async function save(event: FormEvent) {
     event.preventDefault();
     try {
-      onSaved(await api<PublicUser>("/api/profile", "PUT", profile));
+      await api("/api/profile", "PUT", profile);
+      onSaved();
       onClose();
     } catch (e) { setError(messageOf(e)); }
   }
