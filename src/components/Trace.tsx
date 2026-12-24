@@ -1,0 +1,47 @@
+import type { DynamicToolUIPart } from "ai";
+import type { ToolOutput } from "@/agent/tools";
+import type { Cart, Order, PlaceResult, SearchResult } from "@/mcp/server";
+import { rupees } from "./api";
+
+const HIDDEN_LABELS: Record<string, string> = {
+  allergen: "allergy", diet: "diet", not_veg: "not veg", closed: "closed", over_price: "over budget", too_slow: "too slow", low_rating: "low rating", spice: "spice level",
+};
+const WORKING: Record<string, string> = {
+  search_restaurants: "Searching restaurants", get_menu: "Reading the menu", add_to_cart: "Updating the ticket", view_cart: "Checking the ticket",
+  preview_order: "Running safety checks", place_order: "Placing the order", track_order: "Checking the order", cancel_order: "Cancelling the order",
+};
+
+function summarise(name: string, output: ToolOutput): string {
+  if (!output.ok) return `Refused: ${output.error.message}`;
+  switch (name) {
+    case "search_restaurants": {
+      const { total_dishes, total_restaurants, city, hidden } = output.data as unknown as SearchResult;
+      const left = Object.entries(hidden).map(([reason, n]) => `${n} ${HIDDEN_LABELS[reason] ?? reason}`).join(", ");
+      return `${total_dishes} ${total_dishes === 1 ? "dish" : "dishes"} at ${total_restaurants} ${total_restaurants === 1 ? "place" : "places"} in ${city}${left ? `. Left out: ${left}` : ""}`;
+    }
+    case "get_menu": return `Read the menu of ${(output.data.restaurant as { name: string }).name}`;
+    case "add_to_cart":
+    case "view_cart": {
+      const cart = output.data as unknown as Cart;
+      return cart.items.length ? `Ticket: ${cart.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}, ${rupees(cart.total)}` : "The ticket is empty";
+    }
+    case "preview_order": return `Safety checks done: ${rupees((output.data as unknown as Cart).total)}`;
+    case "place_order": return (output.data as unknown as PlaceResult).status === "PLACED" ? "Order placed" : "Large order, asking once more";
+    default: return `Order is ${(output.data as unknown as Order).status.toLowerCase().replaceAll("_", " ")}`;
+  }
+}
+
+/** One tool call, in words. Open it to see exactly what was sent and returned. */
+export function Trace({ part }: { part: DynamicToolUIPart }) {
+  const output = part.state === "output-available" ? (part.output as ToolOutput) : undefined;
+  const failed = part.state === "output-error" || output?.ok === false;
+  return (
+    <details className={`trace ${failed ? "trace-refused" : ""}`}>
+      <summary>
+        <span className="trace-mark" aria-hidden>{failed ? "✕" : output ? "✓" : "·"}</span>
+        <span>{output ? summarise(part.toolName, output) : failed ? "That step failed" : `${WORKING[part.toolName] ?? part.toolName}…`}</span>
+      </summary>
+      <pre>{`${part.toolName}(${JSON.stringify(part.input ?? {})})`}{output ? `\n\n${JSON.stringify(output.ok ? output.data : output.error, null, 2).slice(0, 4000)}` : ""}</pre>
+    </details>
+  );
+}
