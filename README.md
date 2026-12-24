@@ -66,7 +66,7 @@ Tested with the current and the 2025-era official MCP SDK clients and with MCP I
 
 ## Run it locally
 
-Needs Node 22 or newer. There is no database to install: without `DATABASE_URL`, the app uses an embedded Postgres in `.data/`.
+Needs Node 22 or newer. There is no database to install: without `DATABASE_URL`, the app uses an in-memory Postgres that resets when you restart it.
 
 ```bash
 npm install
@@ -76,7 +76,7 @@ npm run dev
 
 | Command | What it checks |
 |---|---|
-| `npm test` | Rules, commerce, consent, agent and group orders |
+| `npm test` | Rules, commerce, consent, agent, group orders and plain search |
 | `TWIGGY_URL=http://localhost:3000 npm test` | The same, plus real MCP clients against a running server |
 | `npm run eval:guardrails -- http://localhost:3000` | 18 attacks on the MCP server: allergens, diet, budget, injection, forged ids, double orders |
 | `npm run eval` | The 40 sample intents with the real model |
@@ -99,7 +99,8 @@ Guardrail suite, against a local server: **18 of 18 attacks refused**.
 - MCP access uses bearer tokens, not OAuth. Clients that only support OAuth sign-in cannot connect.
 - Arrival times are measured from the city centre, because the app does not look up street addresses.
 - Orders, payments and delivery are simulated. An order is delivered in about 2.5 minutes.
-- Chat depends on Gemini's quota. If it runs out, the ticket and the MCP server keep working.
+- Conversation depends on Gemini's quota. If it runs out, chat becomes a plain search, and the cards, menus, ticket and MCP server keep working.
+- The kitchen note is saved with the order. The restaurants are simulated, so nobody reads it yet.
 
 ## How AI was used
 

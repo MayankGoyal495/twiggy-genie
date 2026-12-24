@@ -19,9 +19,9 @@ flowchart LR
 | `src/domain` | Pure rules: diet, allergens, distance, order timeline. No database |
 | `src/server` | Commerce operations in transactions: search, cart, preview, place, group |
 | `src/mcp` | The 8 tools and their typed schemas. A thin layer over `src/server` |
-| `src/agent` | Genie: prompt, MCP connection, reading a yes, model fallback |
+| `src/agent` | Genie: prompt, MCP connection, reading a yes, model fallback, search without a model |
 | `src/app` | Pages, REST routes and `/mcp` |
-| `src/components` | The chat, the ticket and the friend menu |
+| `src/components` | Home, chat, dish cards, ticket and friend menu |
 | `evals`, `tests` | Intent evals, guardrail attacks, automated tests |
 
 ## Why the confirmation id lives in code
@@ -58,7 +58,9 @@ That is judgement, so it lives in the prompt and is measured by the evals. Conse
 | Over the limit the user stated | `max_total` is saved on the cart and enforced. The usual budget is only flagged, because it is a preference |
 | Closed or out-of-city restaurant | Refused on add, preview and place |
 | Injected text in descriptions | Descriptions never leave the database, so there is no pattern to outsmart |
-| Injected text in friends' names | Letters only, 20 characters at most |
+| Injected text in friends' names or allergies | Letters only, 20 characters at most |
+| Allergy mentioned in chat, then forgotten | Saved on the cart. It applies to every later search, menu and add until the order is placed |
+| Menu data that is wrong or incomplete | Each dish on the order carries an allergy note for the kitchen, written by code |
 | Another user's data | Every query filters by the user behind the token. Only token hashes are stored |
 
 ## Decisions and trade-offs
@@ -66,7 +68,7 @@ That is judgement, so it lives in the prompt and is measured by the evals. Conse
 - **Genie uses the public MCP tools.** The app and outside clients share the same schemas and checks. The request goes to the route in-process, which saves a network hop and never sends a token to a host name taken from a request.
 - **The order simulator has no background worker.** Status is calculated from the time since the order was placed, so it stays correct when a serverless host sleeps. The browser receives changes through server-sent events, and the server checks every 2 seconds while the page is open.
 - **Past chat turns go to the model as text, and the cart is re-read every turn.** An old tool result can never pass for the current cart.
-- **Models are tried in order.** When one is rate limited or down, the next one answers. The ticket's buttons need no model at all.
+- **Models are tried in order.** When one is rate limited or down, the next one answers. If none answers, `plain-search.ts` turns simple requests into the same search filters. Cards, the menu and the ticket need no model at all, so an order can always be finished.
 - **Local development uses embedded Postgres,** so tests run the real SQL with no setup. It runs one query at a time, so the double-order test must also pass against a hosted Postgres.
 
 ## What broke while building it
@@ -78,4 +80,8 @@ That is judgement, so it lives in the prompt and is measured by the evals. Conse
 | The page crashed on load when a group order was open | It read `window` during server rendering |
 | "Under ₹300" carried over to the next order after emptying the cart | The limit is cleared with the cart. Allergies mentioned in chat are kept on purpose |
 | A failed reply vanished on reload | Failures are saved as normal messages, and evals still count them as errors |
+| "No soy" was forgotten when a dish was added from a card | Cards carry the allergy, and the cart applies it to later searches and menus |
+| "peanut, milk" typed as one allergy blocked neither | Entries are split before they are matched |
+| An empty `GENIE_MODELS` setting broke chat | Empty now means the default models |
+| Two processes opening the local database file damaged it | Local data now lives in memory |
 | The production build opened the database to prerender the home page | The page is now marked as dynamic |

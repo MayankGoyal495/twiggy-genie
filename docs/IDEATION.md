@@ -116,3 +116,44 @@ The sections above are the original plan. These parts turned out differently:
 | Voice, Hinglish and time-of-day ideas | Not built | Group orders solve a bigger problem, and one finished bonus beats four thin ones |
 | Genie gets `place_order` after the user agrees | Genie's model never gets it | Code can read a yes, so the model does not need that power |
 | Genie calls MCP over HTTP | Same route, token and schemas, called in-process | No extra hop, and the token never leaves the server |
+
+## 9. Second round of ideation (25 Dec)
+
+The first version was safe but asked people to type everything. This round looked at how it feels to use.
+
+### What we read
+
+| Finding | Source | What it means here |
+|---|---|---|
+| In a chat, details scroll away and people cannot check what they are about to buy. Use chat to discover and a fixed panel to check out | [DEV Community](https://dev.to/alanwest/why-your-ai-chat-checkout-converts-3x-worse-and-how-to-fix-it-1476) (opinion) | Keep the ticket on screen. Never check out inside a message |
+| Cards in chat work best small, with one clear action | [OpenAI UI guidelines](https://developers.openai.com/apps-sdk/concepts/ui-guidelines) | Three cards at most, one Add button each |
+| Written allergen information plus a conversation is among the most trusted approaches for people with food hypersensitivities (79%) | [UK Food Standards Agency](https://science.food.gov.uk/article/142308-allergen-information-for-non-prepacked-foods-consumer-experiences-behaviours-and-attitudes) (UK, not India) | Print allergens on every dish, and tell the kitchen too |
+| Larger assortments raise the effort of choosing | [Berkeley working paper](https://sics.haas.berkeley.edu/pdf_2022/paper_n.pdf) (suggestive) | Start with a few checked dishes, not a blank box |
+
+We found no study of allergy filters in delivery apps, and none on food-ordering chatbots, so these are informed guesses.
+
+### Pass 4: ideas
+
+Dish cards, checked picks on the home screen, order again, browse the full menu, allergy note to the kitchen, who owes what, WhatsApp invite, search without AI, order status in the browser tab, quick changes such as "Something cheaper", dish photos, a map, badges and streaks, a mood quiz, calorie counts.
+
+### Pass 5: would someone miss it?
+
+| Idea | Verdict | Why |
+|---|---|---|
+| Allergy note on each dish of the order | **Keep** | Menus can be wrong. This turns "we cannot verify sesame" into something the kitchen can act on |
+| Checked picks and dish cards | **Keep** | First order in two or three taps, with nothing to type |
+| Search without AI | **Keep** | The free model quota is our weakest point, and hunger does not wait for it |
+| Full menu, order again, who owes what, WhatsApp invite | **Keep** | Small, and each removes real typing or arithmetic |
+| Photos, calories | Cut | The dataset has neither, so we would be inventing them |
+| Map | Cut | The rider is simulated, so a moving dot would be decoration |
+| Badges, streaks, mood quiz | Cut | They serve the app, not the hungry person |
+
+### Pass 6: attack the new ideas
+
+| Attack | Answer |
+|---|---|
+| "No soy", then tapping Add on a card forgets it | Each card carries the allergies from its search. Once on the cart, they apply to every later search and menu until the order is placed |
+| A friend types instructions as an "allergy" | Letters only, 20 characters at most |
+| "peanut, milk" typed as one allergy matches nothing | Split into two in the one function that reads allergies |
+| Plain search misreads a request | It only sets filters it is sure of, avoids every allergen that is named, and says it is a plain search |
+| The home screen promises too much | It says "no allergens listed", never "allergen free" |
