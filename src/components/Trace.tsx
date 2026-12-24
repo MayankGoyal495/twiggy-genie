@@ -15,6 +15,7 @@ const WORKING: Record<string, string> = {
 export const leftOut = (hidden: SearchResult["hidden"]) => Object.entries(hidden).map(([reason, n]) => `${n} ${HIDDEN_LABELS[reason] ?? reason}`).join(", ");
 
 function summarise(name: string, output: ToolOutput): string {
+  if (!output.ok && output.error.code === "INVALID_INPUT") return "That step was missing a detail";
   if (!output.ok) return `Refused: ${output.error.message}`;
   switch (name) {
     case "search_restaurants": {

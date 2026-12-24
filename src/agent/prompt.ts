@@ -3,6 +3,7 @@ import { isDynamicToolUIPart, isTextUIPart } from "ai";
 import type { SearchResult } from "@/mcp/server";
 import type { User } from "@/server/auth";
 import type { CartView } from "@/server/cart";
+import { CONFIRM_QUESTION } from "./consent";
 import type { ToolOutput } from "./tools";
 
 export function instructions(user: User, cart: CartView, cuisines: readonly string[], justAsked: boolean): string {
@@ -64,7 +65,8 @@ export function toModelHistory(history: readonly UIMessage[]): ModelMessage[] {
   return history.slice(-12).flatMap((message): ModelMessage[] => {
     const text = textOf(message);
     if (message.role === "user") return text ? [{ role: "user", content: text }] : [];
-    const content = (text + offered(message)).trim();
+    // The app adds this question. Shown to the model, it would be copied.
+    const content = (text.replaceAll(CONFIRM_QUESTION, "") + offered(message)).trim();
     return content ? [{ role: "assistant", content }] : [];
   });
 }

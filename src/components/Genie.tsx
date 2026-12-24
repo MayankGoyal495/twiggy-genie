@@ -50,31 +50,38 @@ export function Genie({ user, picks, pastOrders, initialCart, initialMessages, i
     setGroup(nextGroup);
   }, []);
 
+  /** Shows on the ticket what a tool just did. */
+  const follow = (result: ReturnType<typeof results>[number] | undefined) => {
+    if (!result) return;
+    if (CART_TOOLS.includes(result.tool)) setCart(result.data as unknown as Cart);
+    if (result.tool === "place_order" && (result.data as unknown as PlaceResult).order) {
+      setOrder((result.data as unknown as PlaceResult).order);
+      setCart((c) => ({ ...c, items: [], restaurant: null, total: 0, checks: [] }));
+      setGroup(null);
+    }
+    if (result.tool === "cancel_order" || result.tool === "track_order") setOrder(result.data as unknown as Order);
+  };
+
   const { messages, setMessages, sendMessage, status } = useChat({
     messages: initialMessages,
     transport: new DefaultChatTransport({
       api: "/api/chat",
       prepareSendMessagesRequest: ({ messages: all, body }) => ({ body: { text: all.at(-1)!.parts.find(isTextUIPart)?.text ?? "", ...body } }),
     }),
-    onFinish: () => { void refreshCart().catch(() => undefined); },
+    // Placing an order is so quick that the page may never see it streaming, so the finished message counts too.
+    onFinish: ({ message }) => { follow(results(message)[0]); void refreshCart().catch(() => undefined); },
     onError: (error) => setProblem(chatProblem(error)),
   });
   const chatting = status === "submitted" || status === "streaming";
   const busy = chatting || saving;
   const last = messages.at(-1);
+  const thinking = chatting && !(last?.role === "assistant" && last.parts.at(-1)?.type === "text");
 
   // The ticket follows the conversation as each tool result streams in.
   const latest = last?.role === "assistant" ? results(last)[0] : undefined;
   const latestKey = JSON.stringify(latest);
   useEffect(() => {
-    if (!chatting || !latest) return;
-    if (CART_TOOLS.includes(latest.tool)) setCart(latest.data as unknown as Cart);
-    if (latest.tool === "place_order" && (latest.data as unknown as PlaceResult).order) {
-      setOrder((latest.data as unknown as PlaceResult).order);
-      setCart((c) => ({ ...c, items: [], restaurant: null, total: 0, checks: [] }));
-      setGroup(null);
-    }
-    if (latest.tool === "cancel_order" || latest.tool === "track_order") setOrder(latest.data as unknown as Order);
+    if (chatting) follow(latest);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- latestKey stands for latest
   }, [latestKey, chatting]);
 
@@ -151,7 +158,7 @@ export function Genie({ user, picks, pastOrders, initialCart, initialMessages, i
           {messages.map((message) => (
             <Message key={message.id} message={message} finished={!chatting || message !== last} order={order} disabled={busy} quantityOf={quantityOf} onAdd={add} />
           ))}
-          {status === "submitted" && <p className="thinking" role="status">Genie is thinking…</p>}
+          {thinking && <p className="thinking" role="status">Genie is thinking…</p>}
           <div ref={end} />
         </div>
         <div className="composer">

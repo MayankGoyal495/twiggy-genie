@@ -1,7 +1,16 @@
 import { isDynamicToolUIPart, isTextUIPart, type UIMessage } from "ai";
+import { CONFIRM_QUESTION } from "@/agent/consent";
 import type { ToolOutput } from "@/agent/tools";
 import type { SearchResult } from "@/mcp/server";
 import type { DishInfo } from "./Dish";
+
+/** The chat shows plain text, so Markdown marks are tidied away. The app adds the order question itself, so a copy by the model is dropped. */
+export function textToShow({ parts }: UIMessage, index: number): string {
+  const part = parts[index], closing = parts.at(-1);
+  if (!part || !isTextUIPart(part)) return "";
+  const isCopy = part !== closing && closing !== undefined && isTextUIPart(closing) && closing.text === CONFIRM_QUESTION;
+  return (isCopy ? part.text.replace(CONFIRM_QUESTION, "") : part.text).replaceAll("**", "").replace(/^[ \t]*[*-][ \t]+/gm, "• ").trim();
+}
 
 /** Successful tool results in a message, newest first. */
 export function results(message: UIMessage | undefined) {
