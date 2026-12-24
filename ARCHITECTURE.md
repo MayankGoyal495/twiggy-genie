@@ -68,7 +68,7 @@ That is judgement, so it lives in the prompt and is measured by the evals. Conse
 - **Genie uses the public MCP tools.** The app and outside clients share the same schemas and checks. The request goes to the route in-process, which saves a network hop and never sends a token to a host name taken from a request.
 - **The order simulator has no background worker.** Status is calculated from the time since the order was placed, so it stays correct when a serverless host sleeps. The browser receives changes through server-sent events, and the server checks every 2 seconds while the page is open.
 - **Past chat turns go to the model as text, and the cart is re-read every turn.** An old tool result can never pass for the current cart.
-- **Models are tried in order.** When one is rate limited or down, the next one answers. If none answers, `plain-search.ts` turns simple requests into the same search filters. Cards, the menu and the ticket need no model at all, so an order can always be finished.
+- **Models are tried in order.** When one is rate limited, down or silent for 8 seconds, it rests for a minute and the next one answers. If none answers, `plain-search.ts` turns simple requests into the same search filters. Cards, the menu and the ticket need no model at all, so an order can always be finished.
 - **Local development uses embedded Postgres,** so tests run the real SQL with no setup. It runs one query at a time, so the double-order test must also pass against a hosted Postgres.
 
 ## What broke while building it
@@ -84,4 +84,8 @@ That is judgement, so it lives in the prompt and is measured by the evals. Conse
 | "peanut, milk" typed as one allergy blocked neither | Entries are split before they are matched |
 | An empty `GENIE_MODELS` setting broke chat | Empty now means the default models |
 | Two processes opening the local database file damaged it | Local data now lives in memory |
+| A Gemini model accepted requests but never answered, so some replies took over 70 seconds | The fallback only reacted to errors. It now also moves on when a model has not started within 8 seconds |
+| Genie refused a dish correctly, then suggested one it had never looked up | It must search before it replies, even when an allergy already rules the dish out |
+| Genie said Pune had no Chinese food. It does, but every dish contains soy | An empty search now returns the reason in words, written by code |
+| Genie turned the usual budget into a hard limit | The prompt says it is not one, and the evals now fail any made-up limit |
 | The production build opened the database to prerender the home page | The page is now marked as dynamic |
