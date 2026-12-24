@@ -58,6 +58,7 @@ export const searchOutput = z.object({
   hidden: z.record(z.string(), z.number()).describe("How many otherwise matching dishes were left out, and why"),
   unverified_allergens: z.array(z.string()).describe("Allergens that menus do not list, so safety cannot be promised"),
   no_match_help: z.object({
+    why: z.string().describe("The reason nothing matched. Tell the user this, not that the food does not exist"),
     cuisines_in_city: z.array(z.string()),
     similar_restaurant_names: z.array(z.object({ name: z.string(), restaurant_id: z.string() })),
     only_available_in_other_cities: z.array(z.string()),

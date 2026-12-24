@@ -45,6 +45,15 @@ describe("an allergy mentioned in chat", () => {
   });
 });
 
+describe("a search that finds nothing", () => {
+  it("says whether the food is missing or was left out for a reason", async () => {
+    const user = await makeUser(db, { diet: "nonveg", allergens: ["soy"], city: "Hyderabad" });
+    const pune = await makeUser(db, { diet: "nonveg", allergens: ["soy"], city: "Pune" });
+    expect((await searchRestaurants(db, pune, { cuisine: "Chinese" })).no_match_help?.why).toMatch(/^Pune has this, but every dish was left out: \d+ contain something they are allergic to/);
+    expect((await searchRestaurants(db, user, { query: "pizza" })).no_match_help?.why).toBe("Nothing in Hyderabad matches that dish, restaurant or cuisine.");
+  });
+});
+
 describe("home picks", () => {
   it("offers safe dishes within budget, one per cuisine", async () => {
     const user = await makeUser(db, { diet: "veg", allergens: ["dairy"], budget: 300 });

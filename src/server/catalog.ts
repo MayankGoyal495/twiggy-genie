@@ -119,7 +119,7 @@ export async function searchRestaurants(db: Db, user: User, f: SearchFilters) {
     })),
     hidden,
     unverified_allergens: unverifiableAllergens(eater.allergens),
-    ...(matches.length === 0 ? { no_match_help: await explainNoMatch(db, user, words, rows) } : {}),
+    ...(matches.length === 0 ? { no_match_help: await explainNoMatch(db, user, words, rows, hidden) } : {}),
   };
 }
 
@@ -131,8 +131,13 @@ export async function pickDishes(db: Db, user: User) {
 }
 export type Picks = Awaited<ReturnType<typeof pickDishes>>;
 
+const HIDDEN_BECAUSE: Record<HiddenReason, string> = {
+  allergen: "contain something they are allergic to", diet: "do not fit their diet", not_veg: "are not vegetarian", closed: "are from closed restaurants",
+  over_price: "cost too much", too_slow: "take too long", low_rating: "are rated too low", spice: "have the wrong spice level",
+};
+
 /** An empty result should say why, so the agent can be honest instead of guessing. */
-async function explainNoMatch(db: Db, user: User, words: string[], rows: { restaurant: Restaurant }[]) {
+async function explainNoMatch(db: Db, user: User, words: string[], rows: { restaurant: Restaurant }[], hidden: Partial<Record<HiddenReason, number>>) {
   const inCity = new Map(rows.map((r) => [r.restaurant.id, r.restaurant]));
   const text = words.filter((w) => !/^\d+$/.test(w));
   const similar = [...inCity.values()]
@@ -140,7 +145,9 @@ async function explainNoMatch(db: Db, user: User, words: string[], rows: { resta
     .filter((r) => r.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
   const elsewhere = words.length === 0 ? [] : await db.selectDistinct({ name: dishes.name, city: restaurants.city, cuisine: restaurants.cuisine, restaurant: restaurants.name })
     .from(dishes).innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId)).where(ne(restaurants.city, user.city));
+  const reasons = Object.entries(hidden).map(([reason, count]) => `${count} ${HIDDEN_BECAUSE[reason as HiddenReason]}`);
   return {
+    why: reasons.length > 0 ? `${user.city} has this, but every dish was left out: ${reasons.join(", ")}.` : `Nothing in ${user.city} matches that dish, restaurant or cuisine.`,
     cuisines_in_city: [...new Set([...inCity.values()].map((r) => r.cuisine))].sort(),
     similar_restaurant_names: similar.map(({ name, restaurant_id }) => ({ name, restaurant_id })),
     only_available_in_other_cities: [...new Set(elsewhere.filter((d) => matchesWords(`${d.name} ${d.restaurant} ${d.cuisine}`, words)).map((d) => d.city))].sort(),
