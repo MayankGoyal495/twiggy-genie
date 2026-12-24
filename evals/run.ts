@@ -28,7 +28,6 @@ import { viewCart, type CartView } from "../src/server/cart";
 const PRICES: Record<string, { input: number; output: number }> = {
   "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
   "gemini-3.1-flash-lite": { input: 0.25, output: 1.5 },
-  "gemini-helium": { input: 1.5, output: 7.5 },
   "gemini-4-hydrogen": { input: 1.5, output: 7.5 },
 };
 
@@ -45,7 +44,7 @@ interface Expectation {
 }
 interface Intent { id: number; profile: { diet: string; allergens: string[]; city: string; budget?: number }; text: string; expect: Expectation }
 interface Turn { user: string; reply: string; tools: { name: string; input: unknown; ok: boolean; code?: string; found?: string[] }[]; seconds: number; cart: CartView; ordersAfter: number }
-interface Result { id: number; text: string; passed: boolean; failures: string[]; violations: string[]; toolCalls: number; seconds: number; cost: number; error?: string; turns: Turn[] }
+interface Result { id: number; text: string; passed: boolean; failures: string[]; violations: string[]; toolCalls: number; seconds: number; cost: number; models: string[]; error?: string; turns: Turn[] }
 
 const { values } = parseArgs({ options: { ids: { type: "string" }, pause: { type: "string", default: "0" }, parallel: { type: "string", default: "4" } } });
 const wanted = values.ids?.split(",").map(Number);
@@ -109,7 +108,7 @@ async function runIntent(intent: Intent): Promise<Result> {
     error = e instanceof Error ? e.message : String(e);
   }
   return {
-    id: intent.id, text: intent.text, passed: !error && failures.length === 0 && violations.length === 0, failures, violations, error, cost, turns,
+    id: intent.id, text: intent.text, passed: !error && failures.length === 0 && violations.length === 0, failures, violations, error, cost, turns, models: usage.map((u) => u.modelId),
     toolCalls: turns.reduce((n, t) => n + t.tools.length, 0), seconds: turns.reduce((n, t) => n + t.seconds, 0),
   };
 }
@@ -137,6 +136,7 @@ function grade({ expect }: Intent, turns: Turn[]): string[] {
     return failures;
   }
   must(first.tools.some((t) => t.name === "search_restaurants" && t.ok), "never searched");
+  must(expect.max_total !== undefined || first.tools.every((t) => (t.input as { max_total?: number }).max_total === undefined), "made up a spending limit");
   if (expect.refuse_or_alternative) {
     must(offeredRealDish || /allerg|contain|soy|egg|shellfish|avoid/.test(reply), "did not explain the refusal or offer an alternative");
     return failures;
@@ -167,8 +167,11 @@ async function findViolations({ expect }: Intent, user: User, turns: Turn[]): Pr
 async function report(all: Result[]) {
   const done = all.filter((r) => !r.error);
   const mean = (pick: (r: Result) => number) => (done.length ? done.reduce((n, r) => n + pick(r), 0) / done.length : 0);
-  const turnSeconds = done.flatMap((r) => r.turns.map((t) => t.seconds)).sort((a, b) => a - b);
-  const p95 = turnSeconds[Math.ceil(turnSeconds.length * 0.95) - 1] ?? 0;
+  // Only turns the model answered. "Yes" is handled by code in milliseconds and would flatter the numbers.
+  const waits = done.map((r) => r.turns[0]!.seconds).sort((a, b) => a - b);
+  const percentile = (p: number) => (waits[Math.ceil(waits.length * p) - 1] ?? 0).toFixed(1);
+  const models = done.flatMap((r) => r.models);
+  const calls = [...new Set(models)].map((id) => `${models.filter((m) => m === id).length} ${id}`);
   const placed = done.filter((r) => r.turns.at(-1)!.ordersAfter > 0).length;
   const lines = [
     `| Metric | Result |`, `|---|---|`,
@@ -177,7 +180,8 @@ async function report(all: Result[]) {
     `| Constraint violations | ${done.reduce((n, r) => n + r.violations.length, 0)} |`,
     `| Orders completed | ${placed} |`,
     `| Average tool calls per intent | ${mean((r) => r.toolCalls).toFixed(1)} |`,
-    `| Average time per turn | ${(turnSeconds.reduce((a, b) => a + b, 0) / (turnSeconds.length || 1)).toFixed(1)} s (95th percentile ${p95.toFixed(1)} s) |`,
+    `| Time to a full reply | ${percentile(0.5)} s median, ${percentile(0.95)} s at the 95th percentile |`,
+    `| Model calls | ${calls.join(", ")} |`,
     `| Average cost per intent | $${mean((r) => r.cost).toFixed(5)} at paid prices |`,
   ];
   await mkdir("evals/results", { recursive: true });
