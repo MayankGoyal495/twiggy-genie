@@ -24,6 +24,28 @@ flowchart LR
 | `src/components` | Home, chat, dish cards, ticket and friend menu |
 | `evals`, `tests` | Intent evals, guardrail attacks, automated tests |
 
+## Data model
+
+```mermaid
+erDiagram
+  users ||--o{ credentials : "sessions and MCP tokens"
+  users ||--o| carts : has
+  users ||--o{ confirmations : "was shown"
+  users ||--o{ orders : places
+  users ||--o| chats : has
+  users ||--o| groups : hosts
+  restaurants ||--o{ dishes : sells
+  carts ||--o{ cart_items : holds
+  dishes ||--o{ cart_items : "added as"
+  confirmations ||--o| orders : "allows one"
+  orders ||--o{ order_events : "status history"
+  groups ||--o{ group_members : "friends who joined"
+```
+
+- **One cart per user.** The user id is the cart's primary key. Each item records who will eat it: the owner or a friend.
+- **An order keeps a copy** of its dish names, prices and kitchen notes, so later menu changes do not rewrite it.
+- **Tokens are stored only as hashes,** and passwords as salted scrypt hashes.
+
 ## Why the confirmation id lives in code
 
 A prompt that says "always ask first" is a request, and a confused or manipulated model can skip it. So an order cannot exist without a row in `confirmations`, and only `preview_order` creates one. `place_order` runs in one transaction and checks that the id:
