@@ -7,6 +7,7 @@ import { confirmations, dishes, orders, users } from "@/db/schema";
 import { login, createUser, issueToken, userFromToken, revokeToken } from "@/server/auth";
 import { addToCart, viewCart } from "@/server/cart";
 import { getMenu, pickDishes, searchRestaurants } from "@/server/catalog";
+import { DEMO_LOGIN, seed } from "@/db/seed";
 import { cancelOrder, placeOrder, previewOrder, trackOrder } from "@/server/orders";
 import { codeOf, makeUser, testDb } from "./helpers";
 
@@ -42,6 +43,13 @@ describe("an allergy mentioned in chat", () => {
     expect(found.restaurants.flatMap((r) => r.matching_dishes).some((d) => d.allergens.includes("dairy"))).toBe(false);
     await place(user);
     expect((await getMenu(db, user, dairy.restaurant_id)).dishes.find((d) => d.dish_id === dairy.id)?.safe_for_you).toBe(true);
+  });
+});
+
+describe("the demo login in the README", () => {
+  it("works, and seeding again does not break it", async () => {
+    await seed(db);
+    expect((await login(db, DEMO_LOGIN.email, DEMO_LOGIN.password)).allergens).toEqual(["peanut"]);
   });
 });
 

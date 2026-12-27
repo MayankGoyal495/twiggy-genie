@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { z } from "zod";
+import { createUser } from "@/server/auth";
 import type { Db } from "./client";
-import { dishes, restaurants } from "./schema";
+import { dishes, restaurants, users } from "./schema";
 
 const restaurantRow = z.object({
   id: z.string(), name: z.string(), city: z.string(), cuisine: z.string(), description: z.string(),
@@ -20,8 +21,21 @@ async function load<T>(file: string, row: z.ZodType<T>): Promise<T[]> {
   return z.array(row).parse(JSON.parse(await readFile(path.join(process.cwd(), "data", file), "utf8")));
 }
 
-/** Loads the dataset once. Safe to run again. */
+/** A public login for reviewers, listed in the README. It has no special rights. */
+export const DEMO_LOGIN = { email: "demo@twiggy.test", password: "twiggy-demo-2026" };
+
+async function seedDemoUser(db: Db): Promise<void> {
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, DEMO_LOGIN.email));
+  if (!existing) await createUser(db, { ...DEMO_LOGIN, name: "Demo", kind: "member", diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 });
+}
+
+/** Loads the dataset and the demo login once. Safe to run again. */
 export async function seed(db: Db): Promise<void> {
+  await seedDataset(db);
+  await seedDemoUser(db);
+}
+
+async function seedDataset(db: Db): Promise<void> {
   const [existing] = await db.select({ n: count() }).from(dishes);
   if (existing && existing.n > 0) return;
 

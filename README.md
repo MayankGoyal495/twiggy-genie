@@ -7,6 +7,14 @@ Order food by asking, in the web app or from any MCP client. Every dish is check
 - **How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
 - **Problem breakdown and ideas we cut:** [docs/IDEATION.md](docs/IDEATION.md)
 
+## Test logins
+
+| Way in | Details |
+|---|---|
+| Demo account | `demo@twiggy.test` / `twiggy-demo-2026`. Vegetarian, no peanut, Bengaluru. Shared, so its cart and chat may change |
+| Guest | Choose a diet and tap **Start ordering**. Nothing to sign up for, and nobody else shares it |
+| MCP | Get a token as shown below |
+
 ## Get a test token
 
 ```bash
