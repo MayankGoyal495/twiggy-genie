@@ -2,8 +2,8 @@
 
 Order food by asking, in the web app or from any MCP client. Every dish is checked against your diet and allergies by code, and nothing is ordered until you say yes.
 
-- **Live app:** _added after deployment_
-- **MCP endpoint:** `<live app>/mcp`
+- **Live app:** https://twiggy-genie-virid-beta.vercel.app
+- **MCP endpoint:** `https://twiggy-genie-virid-beta.vercel.app/mcp`
 - **How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
 - **Problem breakdown and ideas we cut:** [docs/IDEATION.md](docs/IDEATION.md)
 
@@ -18,7 +18,7 @@ Order food by asking, in the web app or from any MCP client. Every dish is check
 ## Get a test token
 
 ```bash
-curl -X POST <live app>/api/eval/token \
+curl -X POST https://twiggy-genie-virid-beta.vercel.app/api/eval/token \
   -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -36,7 +36,7 @@ People using the app can create their own token under **Use in Claude**.
 **Claude Code**
 
 ```bash
-claude mcp add --transport http twiggy <live app>/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http twiggy https://twiggy-genie-virid-beta.vercel.app/mcp --header "Authorization: Bearer <token>"
 ```
 
 **Claude Desktop** (through `mcp-remote`)
@@ -46,7 +46,7 @@ claude mcp add --transport http twiggy <live app>/mcp --header "Authorization: B
   "mcpServers": {
     "twiggy": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "<live app>/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-virid-beta.vercel.app/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
       "env": { "TWIGGY_AUTH": "Bearer <token>" }
     }
   }
@@ -56,7 +56,7 @@ claude mcp add --transport http twiggy <live app>/mcp --header "Authorization: B
 **MCP Inspector**
 
 ```bash
-npx @modelcontextprotocol/inspector --cli <live app>/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-virid-beta.vercel.app/mcp --transport http --header "Authorization: Bearer <token>" --method tools/list
 ```
 
 Tested with the current and the 2025-era official MCP SDK clients and with MCP Inspector. The Claude Code and Claude Desktop settings above have not been tested yet.
@@ -127,7 +127,7 @@ Full run on 25 Dec 2026 at commit `cafdda4`, on Gemini's free tier, two intents 
 **What this does not show.** Results vary a little from run to run, because the model does. Two sample intents cannot reach the rule they are about: Pune has no paneer biryani, so intent 5 never gets to ₹2,000, and "Spice House 7" is not in the dataset, so intent 6 meets no injected text. The guardrail suite and unit tests cover both rules.
 <!-- eval:end -->
 
-Guardrail suite, against a local server: **18 of 18 attacks refused**.
+Guardrail suite, against the live app and its hosted Postgres on 27 Dec 2026: **18 of 18 attacks refused**.
 
 ## Feature status
 

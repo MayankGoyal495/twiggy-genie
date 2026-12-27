@@ -91,7 +91,7 @@ That is judgement, so it lives in the prompt and is measured by the evals. Conse
 - **The order simulator has no background worker.** Status is calculated from the time since the order was placed, so it stays correct when a serverless host sleeps. The browser receives changes through server-sent events, and the server checks every 2 seconds while the page is open.
 - **Past chat turns go to the model as text, and the cart is re-read every turn.** An old tool result can never pass for the current cart.
 - **Models are tried in order.** When one is rate limited, down or silent for 8 seconds, it rests for a minute and the next one answers. If none answers, `plain-search.ts` turns simple requests into the same search filters. Cards, the menu and the ticket need no model at all, so an order can always be finished.
-- **Local development uses embedded Postgres,** so tests run the real SQL with no setup. It runs one query at a time, so the double-order test must also pass against a hosted Postgres.
+- **Local development uses embedded Postgres,** so tests run the real SQL with no setup. It runs one query at a time, so the double-order test was also run against the hosted Postgres, where it passes.
 
 ## What broke while building it
 
