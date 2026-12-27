@@ -129,6 +129,20 @@ Full run on 25 Dec 2026 at commit `cafdda4`, on Gemini's free tier, two intents 
 
 Guardrail suite, against a local server: **18 of 18 attacks refused**.
 
+## Feature status
+
+| Feature | Status |
+|---|---|
+| Sign-up, login, guest, and profile with diet, allergies, city and budget | Done |
+| Commerce API: search, menu, cart, preview, order, tracking, cancel | Done |
+| MCP server with the 8 required tools and a token for each user | Done |
+| Genie: finds food, asks or acts, edits the order, never orders without a yes | Done |
+| Guardrails in code: allergens, diet, second question above ₹2,000, injected text | Done |
+| Evals on all 40 intents | Done |
+| Streaming replies with visible tool calls, "my usual", live tracking in chat | Done |
+| Bonus: group orders, with each dish checked for the person eating it | Done |
+| Voice, and suggestions by time of day | Not built |
+
 ## Known limits
 
 - Allergy checks are only as good as the menu data. Fish Fry has no allergen tags in the dataset, for example. If a user's allergen is not one the menus track, we say so instead of showing a green check.
