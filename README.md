@@ -152,6 +152,16 @@ Guardrail suite, against a local server: **18 of 18 attacks refused**.
 - Conversation depends on Gemini's quota. The free tier allows 15 requests a minute on each of the two main models, and a reply takes about two or three. If it runs out, chat becomes a plain search, and the cards, menus, ticket and MCP server keep working.
 - The kitchen note is saved with the order. The restaurants are simulated, so nobody reads it yet.
 
-## How AI was used
+## AI usage log
 
-Claude Code helped with research, code, tests and docs. Gemini runs the assistant inside the product. Models are deliberately kept out of four decisions: whether a dish is safe, whether the user said yes, whether an order is placed, and whether an eval passed. Each of those is plain code with tests.
+Claude Code wrote most of the code, tests and docs, working from the author's decisions. Gemini runs the assistant inside the product.
+
+| Stage | What AI did | Checked or decided by |
+|---|---|---|
+| Understanding | Broke down the brief, profiled the dataset, researched the market | The author chose the model provider, hosting, visual style and the bonus feature |
+| Building | Wrote the backend, MCP server, agent and web app | Type checks, automated tests, and real MCP clients |
+| Safety | Wrote the guardrails and the attacks against them | 18 attacks run over HTTP |
+| Evals | Wrote the grader, read the transcripts and fixed failures | Grading is plain code. Reading transcripts also exposed grader mistakes, such as missing a cuisine the city does not have |
+| Real use | Tried the live chat in a browser | This found bugs the tests had missed. See "What broke" in [ARCHITECTURE.md](ARCHITECTURE.md) |
+
+**Where AI is kept out:** whether a dish is safe, whether the user said yes, whether an order is placed, and whether an eval passed. Each is plain code with tests.
